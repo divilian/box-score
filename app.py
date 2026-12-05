@@ -51,7 +51,15 @@ def bout_stats(participant, profile, date):
         record_text = "–".join(str(record.get(field, "—")) for field in ("wins", "losses", "draws"))
         if record.get("no_contests"):
             record_text += f" ({record['no_contests']} NC)"
-    return dict(age=age, color=color, record=record_text, weight=participant.get("weight_lb", "—"))
+    weight = participant.get("weight_lb")
+    weight_text = "—"
+    if weight is not None:
+        weight_text = format(weight.to_decimal(), "f")
+        if "." in weight_text:
+            weight_text = weight_text.rstrip("0").rstrip(".")
+        if weight_text.endswith(".5"):
+            weight_text = weight_text[:-2] + "½"
+    return dict(age=age, color=color, record=record_text, weight=weight_text)
 
 
 def surname_order(profile):
