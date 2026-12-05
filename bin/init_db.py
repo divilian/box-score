@@ -36,7 +36,6 @@ SOURCE = object_schema({
     "accessed_on": DATE,
     "supports": array_of(STRING),
     "notes": STRING,
-    "additionalProperties": False
 })
 COMMON_FIELDS = {
     "_id": {"bsonType": "objectId"},
