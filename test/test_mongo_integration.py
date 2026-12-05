@@ -90,3 +90,22 @@ def test_fill_missing_field(database, run_script, tmp_path):
     assert "1 updated" in run_script("import_boxers.py", source, "--fill-missing")
     updated = database.boxers.find_one({"_id": original["_id"]})
     assert updated == {**original, "stance": "southpaw", "updated_at": updated["updated_at"]}
+
+
+def test_boxer_pages_show_the_same_bout_from_each_side(database, server, run_script, monkeypatch):
+    from app import create_app
+
+    run_script("init_db.py")
+    run_script("import_boxers.py", ROOT / "data/seed/boxers.json")
+    run_script("import_fights.py", ROOT / "data/seed/fights.json")
+    monkeypatch.setenv("MONGO_URI", server[1])
+    monkeypatch.setenv("BOXSCORE_DB", database.name)
+    browser = create_app().test_client()
+    for slug, opponent, outcome in [("muhammad-ali", "joe-frazier", "Loss"),
+                                    ("joe-frazier", "muhammad-ali", "Win")]:
+        response = browser.get(f"/boxers/{slug}")
+        assert response.status_code == 200
+        row = response.get_data(as_text=True).split("1971-03-08", 1)[1].split("</tr>", 1)[0]
+        assert f'href="/boxers/{opponent}"' in row
+        assert f"<td>{outcome}</td>" in row
+    assert browser.get("/boxers/missing-boxer").status_code == 404
