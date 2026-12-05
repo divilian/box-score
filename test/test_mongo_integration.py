@@ -1,64 +1,34 @@
 import json
 import os
 from pathlib import Path
-import shutil
-import socket
 import subprocess
 import sys
-import tempfile
-import time
-from urllib.parse import quote_plus
+from uuid import uuid4
+
 
 import pytest
 from pymongo import MongoClient
 from pymongo.errors import DuplicateKeyError, ServerSelectionTimeoutError
 
 
+from mongo_service import DEFAULT_URI, start_local_mongod
+
+
 ROOT = Path(__file__).resolve().parents[1]
-DB_NAME = "boxing_test"
+DB_NAME = f"boxing_test_{uuid4().hex}"
 
 
 @pytest.fixture(scope="session")
 def server(request):
     if request.config.getoption("--no-mongo"):
         pytest.skip("MongoDB integration disabled")
-    executable = shutil.which("mongod")
-    if not executable:
-        pytest.fail("Install mongod or run pytest --no-mongo")
-    with tempfile.TemporaryDirectory(prefix="boxscore-", dir="/tmp") as directory:
-        with socket.socket() as probe:
-            probe.bind(("127.0.0.1", 0))
-            port = probe.getsockname()[1]
-        # Connect only through this private socket, even if another process wins the port.
-        socket_path = str(Path(directory) / f"mongodb-{port}.sock")
-        uri = "mongodb://" + quote_plus(socket_path) + "/"
-        log = Path(directory) / "mongod.log"
-        with log.open("w") as output:
-            process = subprocess.Popen(
-                [executable, "--dbpath", directory, "--bind_ip", "127.0.0.1", "--port", str(port),
-                 "--unixSocketPrefix", directory],
-                stdout=output, stderr=subprocess.STDOUT,
-            )
+    uri = DEFAULT_URI
+    with MongoClient(uri, serverSelectionTimeoutMS=5000) as client:
         try:
-            with MongoClient(uri, serverSelectionTimeoutMS=500) as client:
-                deadline = time.monotonic() + 30
-                while process.poll() is None and time.monotonic() < deadline:
-                    try:
-                        client.admin.command("ping")
-                        break
-                    except ServerSelectionTimeoutError:
-                        continue
-                else:
-                    pytest.fail("Temporary mongod failed to start:\n" + log.read_text()[-6000:])
-                yield client, uri
-        finally:
-            if process.poll() is None:
-                process.terminate()
-                try:
-                    process.wait(timeout=20)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait()
+            client.admin.command("ping")
+        except ServerSelectionTimeoutError as exc:
+            start_local_mongod(uri, client, exc)
+        yield client, uri
 
 
 @pytest.fixture
