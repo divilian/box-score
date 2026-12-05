@@ -7,6 +7,53 @@ from pymongo.errors import ServerSelectionTimeoutError
 from mongo_service import DEFAULT_URI, start_local_mongod
 
 
+AGE_COLORS = {
+    18: (  7, 90,   9),
+    19: ( 56, 91,  24),
+    20: ( 92, 82,  21),
+    21: (134, 70,  17),
+    22: (175, 60,  14),
+    23: (206, 51,  13),
+    24: (220, 38,  13),
+    25: (235, 23,  11),
+    26: (248, 12,  12),
+    27: (232,  7,  18),
+    28: (220, 10,  32),
+    29: (207,  9,  39),
+    30: (197, 11,  48),
+    31: (184,  9,  57),
+    32: (176,  9,  69),
+    33: (165, 10,  83),
+    34: (154,  9,  94),
+    35: (142,  9, 114),
+    36: (120, 10, 127),
+    37: (103, 13, 145),
+    38: ( 90, 21, 161),
+    39: ( 77, 25, 176),
+    40: ( 69, 28, 187),
+    41: ( 63, 32, 198),
+    42: ( 58, 34, 209),
+    43: ( 51, 33, 221),
+    44: ( 45, 31, 229),
+    45: ( 11,  8, 248),
+}
+
+
+def bout_stats(participant, profile, date):
+    age = color = None
+    born = profile.get("birth_date")
+    if born:
+        age = date.year - born.year - ((date.month, date.day) < (born.month, born.day))
+        color = AGE_COLORS.get(age, (0, 255, 0) if age < 18 else (0, 0, 255))
+    record = participant.get("pre_fight_record")
+    record_text = "—"
+    if record:
+        record_text = "–".join(str(record.get(field, "—")) for field in ("wins", "losses", "draws"))
+        if record.get("no_contests"):
+            record_text += f" ({record['no_contests']} NC)"
+    return dict(age=age, color=color, record=record_text, weight=participant.get("weight_lb", "—"))
+
+
 def create_app():
     app = Flask(__name__)
     uri = os.getenv("MONGO_URI", DEFAULT_URI)
@@ -43,25 +90,30 @@ def create_app():
         if boxer is None:
             abort(404)
 
-        fights = db.fights.find({"participants.boxer_slug": slug}).sort(
+        fights = list(db.fights.find({"participants.boxer_slug": slug}).sort(
             [("date", 1), ("key", 1)]
-        )
+        ))
+        slugs = {p["boxer_slug"] for fight in fights for p in fight["participants"]
+                 if p["boxer_slug"] != slug}
+        opponents = {p["slug"]: p for p in db.boxers.find(
+            {"slug": {"$in": list(slugs)}}, {"slug": 1, "name": 1, "birth_date": 1}
+        )}
         rows = []
         for fight in fights:
-            opponent = next(p["boxer_slug"] for p in fight["participants"]
-                            if p["boxer_slug"] != slug)
+            participants = {p["boxer_slug"]: p for p in fight["participants"]}
+            featured = participants.pop(slug)
+            opponent, other = participants.popitem()
+            date = fight["date"].date()
             result = fight["result"]
             if result["outcome"] == "win":
                 outcome = "Win" if result.get("winner_slug") == slug else "Loss"
             else:
                 outcome = {"draw": "Draw", "no_contest": "No contest"}[result["outcome"]]
-            rows.append(dict(date=fight["date"].date(), opponent=opponent,
+            rows.append(dict(date=date, opponent=opponent,
+                             featured=bout_stats(featured, boxer, date),
+                             other=bout_stats(other, opponents.get(opponent, {}), date),
                              outcome=outcome, method=result.get("method")))
 
-        slugs = {row["opponent"] for row in rows}
-        opponents = {p["slug"]: p["name"] for p in db.boxers.find(
-            {"slug": {"$in": list(slugs)}}, {"slug": 1, "name": 1}
-        )}
         return render_template("boxer.html", boxer=boxer, rows=rows, opponents=opponents)
 
     return app

@@ -1,3 +1,7 @@
+{% macro stats(side) %}
+      <td{% if side.color %} style="color: rgb{{ side.color }}"{% endif %}>{{ side.age if side.age is not none else '—' }}</td>
+      <td>{{ side.record }}</td><td>{{ side.weight }}</td>
+{% endmacro -%}
 <!doctype html>
 <html lang="en">
 <head>
@@ -14,6 +18,8 @@
     dl { display: grid; grid-template-columns: max-content auto; gap: .25rem 1rem; }
     dd { margin: 0; }
     h2 { clear: both; }
+    .bouts { overflow-x: auto; }
+    .bouts td { white-space: nowrap; }
     table { border-collapse: collapse; width: 100%; }
     th, td { padding: .5rem .25rem; text-align: left; border-bottom: 1px solid #c9c3b8; }
     a { color: #7e2822; }
@@ -37,18 +43,22 @@
   </dl>
   <h2>Recorded bouts</h2>
   {% if rows %}
+  <div class="bouts">
   <table>
-    <thead><tr><th>Date</th><th>Opponent</th><th>Result</th><th>Method</th></tr></thead>
+    <thead><tr><th>Date</th><th>Age</th><th>Pre-fight</th><th>Weight (lb)</th><th>Opponent</th><th>Opp. age</th><th>Opp. pre-fight</th><th>Opp. weight (lb)</th><th>Result</th><th>Method</th></tr></thead>
     <tbody>
     {% for row in rows %}
       <tr>
         <td>{{ row.date }}</td>
-        <td>{% if row.opponent in opponents %}<a href="{{ url_for('boxer_page', slug=row.opponent) }}">{{ opponents[row.opponent] }}</a>{% else %}{{ row.opponent }}{% endif %}</td>
+        {{ stats(row.featured) }}
+        <td>{% if row.opponent in opponents %}<a href="{{ url_for('boxer_page', slug=row.opponent) }}">{{ opponents[row.opponent].name }}</a>{% else %}{{ row.opponent }}{% endif %}</td>
+        {{ stats(row.other) }}
         <td>{{ row.outcome }}</td><td>{{ row.method or '—' }}</td>
       </tr>
     {% endfor %}
     </tbody>
   </table>
+  </div>
   {% else %}<p>No bouts recorded yet.</p>{% endif %}
 </main>
 </body>
