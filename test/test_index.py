@@ -17,9 +17,9 @@ def test_browse_by_weight_class(monkeypatch):
         assert page.status_code == 200
         main = ElementTree.fromstring("<main>" + page.text.split("<main>")[1].split("</main>")[0] + "</main>")
         sections = {s.findtext("h2"): s.findall(".//a") for s in main.findall("section")}
-        assert [a.text for a in sections["Heavyweight"]] == ["Example Boxer", "Muhammad Ali"]
+        assert [a.text for a in sections["Heavyweight"]] == ["Muhammad Ali", "Example Boxer"]
         assert [a.text for a in sections["Middleweight"]] == ["Example Boxer"]
-        profile = client.get(sections["Heavyweight"][1].get("href"))
+        profile = client.get(sections["Heavyweight"][0].get("href"))
         assert profile.status_code == 200
         db.boxers.find_one.assert_called_once_with({"slug": "muhammad-ali"})
         assert "<h1>Muhammad Ali</h1>" in profile.text

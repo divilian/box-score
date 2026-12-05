@@ -54,6 +54,15 @@ def bout_stats(participant, profile, date):
     return dict(age=age, color=color, record=record_text, weight=participant.get("weight_lb", "—"))
 
 
+def surname_order(profile):
+    name = profile["name"].casefold()
+    words = name.split()
+    if len(words) > 1 and words[-1].rstrip(".") in {"jr", "sr", "ii", "iii", "iv"}:
+        words.pop()
+    surname = profile.get("last_name") or words[-1]
+    return surname.casefold(), name, profile["slug"]
+
+
 def create_app():
     app = Flask(__name__)
     uri = os.getenv("MONGO_URI", DEFAULT_URI)
@@ -75,10 +84,10 @@ def create_app():
     @app.get("/")
     def index():
         profiles = read_database(lambda: list(db.boxers.find(
-            {}, {"name": 1, "slug": 1, "weight_classes": 1}
+            {}, {"name": 1, "slug": 1, "weight_classes": 1, "last_name": 1}
         )))
         groups = {}
-        for profile in sorted(profiles, key=lambda p: (p["name"].casefold(), p["slug"])):
+        for profile in sorted(profiles, key=surname_order):
             classes = {c.strip().casefold() for c in profile.get("weight_classes", []) if c.strip()}
             for weight_class in classes or {"unlisted weight class"}:
                 groups.setdefault(weight_class, []).append(profile)
@@ -112,7 +121,9 @@ def create_app():
             rows.append(dict(date=date, opponent=opponent,
                              featured=bout_stats(featured, boxer, date),
                              other=bout_stats(other, opponents.get(opponent, {}), date),
-                             outcome=outcome, method=result.get("method")))
+                             outcome=outcome, method=result.get("method"),
+                             scheduled_rounds=fight.get("scheduled_rounds"),
+                             stoppage_round=result.get("round")))
 
         return render_template("boxer.html", boxer=boxer, rows=rows, opponents=opponents)
 
