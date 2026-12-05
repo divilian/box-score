@@ -14,17 +14,32 @@ def create_app():
                          connect=False, serverSelectionTimeoutMS=5000)
     db = client[os.getenv("BOXSCORE_DB", "boxing")]
 
-    @app.get("/boxers/<slug>")
-    def boxer_page(slug):
+    def read_database(query):
         try:
-            boxer = db.boxers.find_one({"slug": slug})
+            return query()
         except ServerSelectionTimeoutError as exc:
             try:
                 start_local_mongod(uri, client, exc)
-                boxer = db.boxers.find_one({"slug": slug})
+                return query()
             except (RuntimeError, ServerSelectionTimeoutError):
                 app.logger.exception("MongoDB unavailable")
                 abort(503, description="The boxing database is unavailable.")
+
+    @app.get("/")
+    def index():
+        profiles = read_database(lambda: list(db.boxers.find(
+            {}, {"name": 1, "slug": 1, "weight_classes": 1}
+        )))
+        groups = {}
+        for profile in sorted(profiles, key=lambda p: (p["name"].casefold(), p["slug"])):
+            classes = {c.strip().casefold() for c in profile.get("weight_classes", []) if c.strip()}
+            for weight_class in classes or {"unlisted weight class"}:
+                groups.setdefault(weight_class, []).append(profile)
+        return render_template("index.html", groups=groups)
+
+    @app.get("/boxers/<slug>")
+    def boxer_page(slug):
+        boxer = read_database(lambda: db.boxers.find_one({"slug": slug}))
         if boxer is None:
             abort(404)
 

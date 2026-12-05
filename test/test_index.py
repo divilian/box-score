@@ -1,0 +1,26 @@
+from unittest.mock import patch
+from xml.etree import ElementTree
+
+from app import create_app
+
+
+def test_browse_by_weight_class(monkeypatch):
+    monkeypatch.setenv("BOXSCORE_DB", "boxing_test")
+    ali = {"name": "Muhammad Ali", "slug": "muhammad-ali", "weight_classes": ["heavyweight"]}
+    other = {"name": "Example Boxer", "slug": "example", "weight_classes": ["heavyweight", "middleweight"]}
+    with patch("app.MongoClient") as factory:
+        db = factory.return_value["boxing_test"]
+        db.boxers.find.return_value = [ali, other]
+        db.boxers.find_one.return_value = ali
+        client = create_app().test_client()
+        page = client.get("/")
+        assert page.status_code == 200
+        main = ElementTree.fromstring("<main>" + page.text.split("<main>")[1].split("</main>")[0] + "</main>")
+        sections = {s.findtext("h2"): s.findall(".//a") for s in main.findall("section")}
+        assert [a.text for a in sections["Heavyweight"]] == ["Example Boxer", "Muhammad Ali"]
+        assert [a.text for a in sections["Middleweight"]] == ["Example Boxer"]
+        profile = client.get(sections["Heavyweight"][1].get("href"))
+        assert profile.status_code == 200
+        db.boxers.find_one.assert_called_once_with({"slug": "muhammad-ali"})
+        assert "<h1>Muhammad Ali</h1>" in profile.text
+        assert '<a href="/">Box Score</a>' in profile.text

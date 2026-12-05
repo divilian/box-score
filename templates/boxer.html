@@ -20,7 +20,7 @@
   </style>
 </head>
 <body>
-<header>Box Score</header>
+<header><a href="{{ url_for('index') }}">Box Score</a></header>
 <main>
   <h1>{{ boxer.name }}</h1>
   {% if boxer.portrait and boxer.portrait.url %}

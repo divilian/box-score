@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Box Score · Boxers by weight class</title>
+  <style>
+    body { max-width: 56rem; margin: auto; padding: 1.25rem; color: #24211e; background: #faf8f3; font: 1rem/1.5 Georgia, serif; }
+    header { border-bottom: 3px solid #882d27; font: bold 1.3rem system-ui, sans-serif; padding-bottom: .5rem; }
+    h1 { font-size: 2.6rem; line-height: 1.1; }
+    a { color: #7e2822; }
+  </style>
+</head>
+<body>
+<header>Box Score</header>
+<main>
+  <h1>Boxers by weight class</h1>
+  {% for weight_class, profiles in groups|dictsort %}
+  <section>
+    <h2>{{ weight_class|capitalize }}</h2>
+    <ul>
+      {% for profile in profiles %}
+      <li><a href="{{ url_for('boxer_page', slug=profile.slug) }}">{{ profile.name }}</a></li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% else %}
+  <p>No boxers recorded yet.</p>
+  {% endfor %}
+</main>
+</body>
+</html>
