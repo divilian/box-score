@@ -105,7 +105,7 @@ def test_boxer_pages_show_the_same_bout_from_each_side(database, server, run_scr
                                     ("joe-frazier", "muhammad-ali", "Win")]:
         response = browser.get(f"/boxers/{slug}")
         assert response.status_code == 200
-        row = response.get_data(as_text=True).split("1971-03-08", 1)[1].split("</tr>", 1)[0]
+        row = response.get_data(as_text=True).split("1971-03-08", 1)[1].split("</tbody>", 1)[0]
         assert f'href="/boxers/{opponent}"' in row
-        assert f"<td>{outcome}</td>" in row
+        assert f'<td rowspan="2">{outcome}</td>' in row
     assert browser.get("/boxers/missing-boxer").status_code == 404

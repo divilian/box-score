@@ -22,6 +22,10 @@
     .bouts td { white-space: nowrap; }
     table { border-collapse: collapse; width: 100%; }
     th, td { padding: .5rem .25rem; text-align: left; border-bottom: 1px solid #c9c3b8; }
+    .bouts tbody { border-bottom: 1px solid #c9c3b8; }
+    .bouts tbody :is(th, td) { border: 0; padding-block: .15rem; font-variant-numeric: tabular-nums; }
+    .bouts [rowspan] { vertical-align: middle; }
+    .bouts tbody th { white-space: nowrap; }
     a { color: #7e2822; }
   </style>
 </head>
@@ -45,19 +49,23 @@
   {% if rows %}
   <div class="bouts">
   <table>
-    <thead><tr><th>Date</th><th>Age</th><th>Pre-fight</th><th>Weight (lb)</th><th>Opponent</th><th>Opp. age</th><th>Opp. pre-fight</th><th>Opp. weight (lb)</th><th>Result</th><th>Method</th><th>Scheduled rounds</th></tr></thead>
-    <tbody>
+    <thead><tr><th>Date</th><th>Fighter</th><th>Age</th><th>Pre-fight</th><th>Weight (lb)</th><th>Result for {{ boxer.name }}</th><th>Method</th><th>Scheduled rounds</th></tr></thead>
     {% for row in rows %}
+    <tbody>
       <tr>
-        <td>{{ row.date }}</td>
+        <td rowspan="2">{{ row.date }}</td>
+        <th scope="row">{{ boxer.name }}</th>
         {{ stats(row.featured) }}
-        <td>{% if row.opponent in opponents %}<a href="{{ url_for('boxer_page', slug=row.opponent) }}">{{ opponents[row.opponent].name }}</a>{% else %}{{ row.opponent }}{% endif %}</td>
-        {{ stats(row.other) }}
-        <td>{{ row.outcome }}</td><td>{{ row.method or '—' }}{% if row.method|upper in ('KO', 'TKO', 'RTD') and row.stoppage_round %} (Rd {{ row.stoppage_round }}){% endif %}</td>
-        <td>{{ row.scheduled_rounds if row.scheduled_rounds is not none else '—' }}</td>
+        <td rowspan="2">{{ row.outcome }}</td>
+        <td rowspan="2">{{ row.method or '—' }}{% if row.method|upper in ('KO', 'TKO', 'RTD') and row.stoppage_round %} (Rd {{ row.stoppage_round }}){% endif %}</td>
+        <td rowspan="2">{{ row.scheduled_rounds if row.scheduled_rounds is not none else '—' }}</td>
       </tr>
-    {% endfor %}
+      <tr>
+        <th scope="row">{% if row.opponent in opponents %}<a href="{{ url_for('boxer_page', slug=row.opponent) }}">{{ opponents[row.opponent].name }}</a>{% else %}{{ row.opponent }}{% endif %}</th>
+        {{ stats(row.other) }}
+      </tr>
     </tbody>
+    {% endfor %}
   </table>
   </div>
   {% else %}<p>No bouts recorded yet.</p>{% endif %}
