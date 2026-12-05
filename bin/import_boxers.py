@@ -236,7 +236,7 @@ def main():
     uri = os.getenv("MONGO_URI", "mongodb://localhost:27017/")
     try:
         with MongoClient(uri, serverSelectionTimeoutMS=5000) as client:
-            collection = client["boxing"]["boxers"]
+            collection = client[os.getenv("BOXSCORE_DB", "boxing")]["boxers"]
             if not args.dry_run and not collection.write_concern.acknowledged:
                 raise ValueError("MongoDB connection must acknowledge writes")
             require_slug_index(collection)

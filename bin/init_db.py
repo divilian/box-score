@@ -135,7 +135,7 @@ def ensure_collection(db, name, schema):
 def main():
     uri = os.getenv("MONGO_URI", "mongodb://localhost:27017/")
     with MongoClient(uri) as client:
-        db = client["boxing"]
+        db = client[os.getenv("BOXSCORE_DB", "boxing")]
         ensure_collection(db, "boxers", BOXER_SCHEMA)
         ensure_collection(db, "fights", FIGHT_SCHEMA)
 

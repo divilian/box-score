@@ -11,6 +11,7 @@ import init_db
 @pytest.fixture(autouse=True)
 def mongo(monkeypatch):
     """Route every script's MongoClient to the same isolated mock database."""
+    monkeypatch.delenv("BOXSCORE_DB", raising=False)
     factory = MagicMock()
     for module in (import_boxers, import_fights, init_db):
         monkeypatch.setattr(module, "MongoClient", factory)
