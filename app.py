@@ -62,13 +62,24 @@ def bout_stats(participant, profile, date):
     return dict(age=age, color=color, record=record_text, weight=weight_text)
 
 
-def surname_order(profile):
-    name = profile["name"].casefold()
-    words = name.split()
-    if len(words) > 1 and words[-1].rstrip(".") in {"jr", "sr", "ii", "iii", "iv"}:
+def betting_line(fight, slug):
+    odds = fight.get("betting_odds")
+    if not odds:
+        return "—"
+    if odds["favorite_slug"] == slug:
+        return f"Favored {odds['favorite']}-{odds['underdog']}"
+    return f"Underdog {odds['underdog']}-{odds['favorite']}"
+
+
+def surname(profile):
+    words = profile["name"].split()
+    if len(words) > 1 and words[-1].casefold().rstrip(".") in {"jr", "sr", "ii", "iii", "iv"}:
         words.pop()
-    surname = profile.get("last_name") or words[-1]
-    return surname.casefold(), name, profile["slug"]
+    return profile.get("last_name") or words[-1]
+
+
+def surname_order(profile):
+    return surname(profile).casefold(), profile["name"].casefold(), profile["slug"]
 
 
 def create_app():
@@ -130,9 +141,11 @@ def create_app():
                              featured=bout_stats(featured, boxer, date),
                              other=bout_stats(other, opponents.get(opponent, {}), date),
                              outcome=outcome, method=result.get("method"),
+                             odds=betting_line(fight, slug),
                              scheduled_rounds=fight.get("scheduled_rounds"),
                              stoppage_round=result.get("round")))
 
-        return render_template("boxer.html", boxer=boxer, rows=rows, opponents=opponents)
+        return render_template("boxer.html", boxer=boxer, surname=surname(boxer),
+                               rows=rows, opponents=opponents)
 
     return app

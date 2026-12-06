@@ -47,6 +47,13 @@ def validate_fight(document):
     elif "winner_slug" in result:
         raise ValueError("fight.result.winner_slug must be omitted for draws and no-contests")
 
+    odds = document.get("betting_odds")
+    if odds:
+        if odds["favorite_slug"] not in slugs:
+            raise ValueError("fight.betting_odds.favorite_slug must identify a participant")
+        if odds["favorite"] <= odds["underdog"]:
+            raise ValueError("fight.betting_odds.favorite must exceed underdog")
+
     video_schema = FIGHT_SCHEMA["properties"]["videos"]["items"]
     video_types = video_schema["properties"]["type"]["enum"]
     for index, video in enumerate(document.get("videos", [])):

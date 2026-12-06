@@ -86,6 +86,11 @@ FIGHT_SCHEMA = object_schema({
     "date": DATE,
     "participants": array_of(PARTICIPANT, minItems=2, maxItems=2),
     "weight_class": STRING,
+    "betting_odds": object_schema({
+        "favorite_slug": NONEMPTY_STRING,
+        "favorite": {"bsonType": ["int", "long"], "minimum": 1},
+        "underdog": {"bsonType": ["int", "long"], "minimum": 1},
+    }, required=("favorite_slug", "favorite", "underdog")),
     "scheduled_rounds": COUNT,
     "rounds_completed": COUNT,
     "result": object_schema({
