@@ -39,13 +39,13 @@
 <body>
 <header><a href="{{ url_for('index') }}">Box Score</a></header>
 <main>
-  <h1>{{ boxer.name }}</h1>
   {% if boxer.portrait and boxer.portrait.url %}
   <figure>
     <img src="{{ boxer.portrait.url }}" alt="Portrait of {{ boxer.name }}">
     <figcaption>{{ boxer.portrait.credit }} {% if boxer.portrait.source_url %}<a href="{{ boxer.portrait.source_url }}">Source</a>{% endif %}</figcaption>
   </figure>
   {% endif %}
+  <h1>{{ boxer.name }}</h1>
   <dl>
     {% if boxer.birth_date %}<dt>Born</dt><dd>{{ boxer.birth_date.date() }}</dd>{% endif %}
     {% for field, label in [('birth_place', 'Birthplace'), ('nationality', 'Nationality'), ('stance', 'Stance'), ('height_inches', 'Height'), ('reach_inches', 'Reach')] %}
