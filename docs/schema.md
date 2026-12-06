@@ -150,7 +150,7 @@ One document per professional bout, shared by **both** participants. No
 | `participants` | Array of objects | Yes | Exactly two **distinct** boxer references (below). |
 | `weight_class` | String | No | Standardized **official division for this bout**; do not infer from weights alone. |
 | `scheduled_rounds` | Integer | No | Announced/planned number of rounds. |
-| `betting_odds` | Object | No | Fight-time line. Store the participant’s `favorite_slug` and positive integers `favorite` and `underdog`, larger number first. For 3–1, use 3 and 1. Cite the line in `sources`. |
+| `betting_odds` | Object | No | Fight-time line. Store the participant’s `favorite_slug` and positive integers `favorite` and `underdog`, larger number first. For 3–1, use 3 and 1. For even odds, use 1 and 1 with either participant’s slug. Cite the line in `sources`. |
 | `rounds_completed` | Integer | No | Number of completed rounds, particularly useful for decisions. |
 | `result` | Object | Yes | Outcome and method (below). |
 | `titles_at_stake` | Array of strings | No | Identifiers / descriptions of any titles contested. |

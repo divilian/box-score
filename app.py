@@ -66,6 +66,8 @@ def betting_line(fight, slug):
     odds = fight.get("betting_odds")
     if not odds:
         return "—"
+    if odds["favorite"] == odds["underdog"]:
+        return "Even"
     if odds["favorite_slug"] == slug:
         return f"Favored {odds['favorite']}-{odds['underdog']}"
     return f"Underdog {odds['underdog']}-{odds['favorite']}"

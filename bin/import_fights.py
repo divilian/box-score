@@ -51,8 +51,8 @@ def validate_fight(document):
     if odds:
         if odds["favorite_slug"] not in slugs:
             raise ValueError("fight.betting_odds.favorite_slug must identify a participant")
-        if odds["favorite"] <= odds["underdog"]:
-            raise ValueError("fight.betting_odds.favorite must exceed underdog")
+        if odds["favorite"] < odds["underdog"]:
+            raise ValueError("fight.betting_odds.favorite must be at least underdog")
 
     video_schema = FIGHT_SCHEMA["properties"]["videos"]["items"]
     video_types = video_schema["properties"]["type"]["enum"]

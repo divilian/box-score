@@ -25,6 +25,9 @@
     .fighter, th[scope="row"] { text-align: left; }
     .bouts tbody { border-bottom: 1px solid #c9c3b8; }
     .bouts tbody :is(th, td) { border: 0; padding-block: .15rem; font-variant-numeric: tabular-nums; }
+    .odds { color: #000; }
+    .odds.favored { color: #993e00; }
+    .odds.underdog { color: #284ac4; }
     .bouts .loss { background-color: #dedede; }
     .bouts .draw { background-color: #eeeeee; }
     .bouts [rowspan] { vertical-align: middle; }
@@ -63,7 +66,7 @@
         <td rowspan="2">{{ row.outcome }}</td>
         <td rowspan="2">{{ row.method or '—' }}{% if row.method|upper in ('KO', 'TKO', 'RTD') and row.stoppage_round %} ({{ row.stoppage_round }}){% endif %}</td>
         <td rowspan="2">{{ row.scheduled_rounds if row.scheduled_rounds is not none else '—' }}</td>
-        <td rowspan="2">{{ row.odds }}</td>
+        <td rowspan="2" class="odds{% if row.odds.startswith('Favored') %} favored{% elif row.odds.startswith('Underdog') %} underdog{% endif %}">{{ row.odds }}</td>
       </tr>
       <tr>
         <th scope="row">{% if row.opponent in opponents %}<a href="{{ url_for('boxer_page', slug=row.opponent) }}">{{ opponents[row.opponent].name }}</a>{% else %}{{ row.opponent }}{% endif %}</th>
