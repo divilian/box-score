@@ -9,7 +9,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ boxer.name }} · Box Score</title>
   <style>
-    body { max-width: 56rem; margin: auto; padding: 1.25rem; color: #24211e; background: #faf8f3; font: 1rem/1.5 Georgia, serif; }
+    body { max-width: 64rem; margin: auto; padding: 1.25rem; color: #24211e; background: #faf8f3; font: 1rem/1.5 Georgia, serif; }
     header { border-bottom: 3px solid #882d27; font: bold 1.3rem system-ui, sans-serif; padding-bottom: .5rem; }
     h1 { line-height: 1.1; font-size: 2.6rem; margin-bottom: .25rem; }
     .career-summary { margin-top: 0; }
@@ -26,6 +26,9 @@
     .fighter, th[scope="row"] { text-align: left; }
     .bouts tbody { border-bottom: 1px solid #c9c3b8; }
     .bouts tbody :is(th, td) { border: 0; padding-block: .15rem; font-variant-numeric: tabular-nums; }
+    .video { text-align: center; }
+    .video a { display: inline-block; vertical-align: middle; }
+    .video img { display: block; width: 72px; height: auto; }
     .odds { color: #000; }
     .odds.favored { color: #993e00; }
     .odds.underdog { color: #284ac4; }
@@ -62,7 +65,7 @@
   {% if rows %}
   <div class="bouts">
   <table>
-    <thead><tr><th>Date</th><th class="fighter">Fighter</th><th>Age</th><th>Pre-fight</th><th>Weight (lb)</th><th>Result</th><th>Method</th><th>Scheduled rounds</th><th>Odds</th></tr></thead>
+    <thead><tr><th>Date</th><th class="fighter">Fighter</th><th>Age</th><th>Pre-fight</th><th>Weight (lb)</th><th>Result</th><th>Method</th><th>Scheduled rounds</th><th>Odds</th><th scope="col" class="video">Video</th></tr></thead>
     {% for row in rows %}
     <tbody{% if row.outcome in ('Loss', 'Draw') %} class="{{ row.outcome|lower }}"{% endif %}>
       <tr>
@@ -73,6 +76,11 @@
         <td rowspan="2">{{ row.method or '—' }}{% if row.method|upper in ('KO', 'TKO', 'RTD') and row.stoppage_round %} ({{ row.stoppage_round }}){% endif %}</td>
         <td rowspan="2">{{ row.scheduled_rounds if row.scheduled_rounds is not none else '—' }}</td>
         <td rowspan="2" class="odds{% if row.odds.startswith('Favored') %} favored{% elif row.odds.startswith('Underdog') %} underdog{% endif %}">{{ row.odds }}</td>
+        <td rowspan="2" class="video">{% if row.video_id %}
+          <a href="https://www.youtube.com/watch?v={{ row.video_id }}" target="_blank" rel="noopener noreferrer">
+            <img src="https://i.ytimg.com/vi/{{ row.video_id }}/mqdefault.jpg" width="72" height="41" loading="lazy" alt="Watch {{ boxer.name }} vs. {{ opponents[row.opponent].name if row.opponent in opponents else row.opponent }} on YouTube (opens in a new tab)">
+          </a>
+        {% endif %}</td>
       </tr>
       <tr>
         <th scope="row">{% if row.opponent in opponents %}<a href="{{ url_for('boxer_page', slug=row.opponent) }}">{{ opponents[row.opponent].name }}</a>{% else %}{{ row.opponent }}{% endif %}</th>

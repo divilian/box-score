@@ -1,4 +1,5 @@
 import os
+import re
 
 from flask import Flask, abort, render_template
 from pymongo import MongoClient
@@ -73,6 +74,23 @@ def betting_line(fight, slug):
     return f"Underdog {odds['underdog']}-{odds['favorite']}"
 
 
+
+def bout_video_id(fight):
+    videos = [
+        video for video in fight.get("videos", [])
+        if re.fullmatch(r"[A-Za-z0-9_-]{11}", video.get("youtube_id") or "")
+    ]
+    if not videos:
+        return None
+    verified_full_fights = [
+        video for video in videos if video.get("verified") and video.get("type") == "full_fight"
+    ]
+    if verified_full_fights:
+        shortest = min(verified_full_fights, key=lambda video: video.get("duration_seconds", float("inf")))
+        return shortest["youtube_id"]
+    return next((video["youtube_id"] for video in videos if video.get("verified")), videos[0]["youtube_id"])
+
+
 def surname(profile):
     words = profile["name"].split()
     if len(words) > 1 and words[-1].casefold().rstrip(".") in {"jr", "sr", "ii", "iii", "iv"}:
@@ -144,6 +162,7 @@ def create_app():
                              other=bout_stats(other, opponents.get(opponent, {}), date),
                              outcome=outcome, method=result.get("method"),
                              odds=betting_line(fight, slug),
+                             video_id=bout_video_id(fight),
                              scheduled_rounds=fight.get("scheduled_rounds"),
                              stoppage_round=result.get("round")))
 
