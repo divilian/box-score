@@ -29,3 +29,29 @@ def test_browse_by_weight_class(monkeypatch):
         db.boxers.find_one.assert_called_once_with({"slug": "muhammad-ali"})
         assert "<h1>Muhammad Ali</h1>" in profile.text
         assert '<a href="/">Box Score</a>' in profile.text
+
+
+def test_browse_infers_divisions_from_classified_bouts(monkeypatch):
+    monkeypatch.setenv("BOXSCORE_DB", "boxing_test")
+    with patch("app.MongoClient") as factory:
+        db = factory.return_value["boxing_test"]
+        db.boxers.find.return_value = [
+            {"name": "Evander Holyfield", "slug": "holyfield", "weight_classes": ["heavyweight"]},
+            {"name": "Dwight Muhammad Qawi", "slug": "qawi"},
+            {"name": "Other Boxer", "slug": "other"},
+        ]
+        db.fights.find.return_value = [
+            {
+                "weight_class": "cruiserweight",
+                "participants": [{"boxer_slug": "holyfield"}, {"boxer_slug": "qawi"}],
+            },
+        ]
+        page = create_app().test_client().get("/")
+        assert page.status_code == 200
+        main = ElementTree.fromstring("<main>" + page.text.split("<main>")[1].split("</main>")[0] + "</main>")
+        sections = {s.findtext("h2"): [a.text for a in s.findall(".//a")] for s in main.findall("section")}
+        assert sections == {
+            "Heavyweight": ["Evander Holyfield"],
+            "Cruiserweight": ["Evander Holyfield", "Dwight Muhammad Qawi"],
+            "Unlisted weight class": ["Other Boxer"],
+        }

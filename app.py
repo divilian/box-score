@@ -1,5 +1,6 @@
 import os
 import re
+from collections import defaultdict
 from hashlib import sha256
 
 from flask import Flask, abort, render_template
@@ -155,9 +156,21 @@ def create_app():
         profiles = read_database(lambda: list(db.boxers.find(
             {}, {"name": 1, "slug": 1, "weight_classes": 1, "last_name": 1}
         )))
+        classified_fights = read_database(lambda: list(db.fights.find(
+            {"weight_class": {"$type": "string", "$ne": ""}},
+            {"weight_class": 1, "participants.boxer_slug": 1},
+        )))
+        bout_classes = defaultdict(set)
+        for fight in classified_fights:
+            for participant in fight["participants"]:
+                bout_classes[participant["boxer_slug"]].add(fight["weight_class"])
         groups = {}
         for profile in sorted(profiles, key=surname_order):
-            classes = {c.strip().casefold() for c in profile.get("weight_classes", []) if c.strip()}
+            recorded = bout_classes[profile["slug"]].union(profile.get("weight_classes", []))
+            classes = {
+                " ".join(name.casefold().replace("-", " ").split())
+                for name in recorded if name.strip()
+            }
             for weight_class in classes or {"unlisted weight class"}:
                 groups.setdefault(weight_class, []).append(profile)
         return render_template("index.html", groups=sorted(groups.items(), key=weight_class_order))
@@ -193,6 +206,10 @@ def create_app():
                              outcome=outcome, method=result.get("method"),
                              odds=betting_line(fight, slug),
                              video_id=bout_video_id(fight),
+                             championship=any(
+                                 re.search(r"\b(?:world|lineal|the ring)\b", title, re.IGNORECASE)
+                                 for title in fight.get("titles_at_stake", [])
+                             ),
                              scheduled_rounds=fight.get("scheduled_rounds"),
                              stoppage_round=result.get("round")))
 

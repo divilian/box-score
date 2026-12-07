@@ -36,6 +36,7 @@
     .bouts .draw { background-color: #eeeeee; }
     .bouts [rowspan] { vertical-align: middle; }
     .featured { font-weight: normal; }
+    .bouts .championship :is(th, td) { font-weight: bold; }
     .bouts tbody th { white-space: nowrap; }
     a { color: #7e2822; }
   </style>
@@ -67,7 +68,7 @@
   <table>
     <thead><tr><th>Date</th><th class="fighter">Fighter</th><th>Age</th><th>Pre-fight</th><th>Weight (lb)</th><th>Result</th><th>Method</th><th>Scheduled rounds</th><th>Odds</th><th scope="col" class="video">Video</th></tr></thead>
     {% for row in rows %}
-    <tbody{% if row.outcome in ('Loss', 'Draw') %} class="{{ row.outcome|lower }}"{% endif %}>
+    <tbody class="{% if row.outcome in ('Loss', 'Draw') %}{{ row.outcome|lower }}{% endif %}{% if row.championship %} championship{% endif %}">
       <tr>
         <td rowspan="2">{{ row.date }}</td>
         <th scope="row" class="featured">{{ surname }}</th>
