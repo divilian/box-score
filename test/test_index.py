@@ -7,7 +7,11 @@ from app import create_app
 def test_browse_by_weight_class(monkeypatch):
     monkeypatch.setenv("BOXSCORE_DB", "boxing_test")
     ali = {"name": "Muhammad Ali", "slug": "muhammad-ali", "weight_classes": ["heavyweight"]}
-    other = {"name": "Example Boxer", "slug": "example", "weight_classes": ["heavyweight", "middleweight"]}
+    other = {
+        "name": "Example Boxer",
+        "slug": "example",
+        "weight_classes": ["middleweight", "light heavyweight", "cruiserweight", "heavyweight"],
+    }
     with patch("app.MongoClient") as factory:
         db = factory.return_value["boxing_test"]
         db.boxers.find.return_value = [ali, other]
@@ -17,6 +21,7 @@ def test_browse_by_weight_class(monkeypatch):
         assert page.status_code == 200
         main = ElementTree.fromstring("<main>" + page.text.split("<main>")[1].split("</main>")[0] + "</main>")
         sections = {s.findtext("h2"): s.findall(".//a") for s in main.findall("section")}
+        assert list(sections) == ["Heavyweight", "Cruiserweight", "Light heavyweight", "Middleweight"]
         assert [a.text for a in sections["Heavyweight"]] == ["Muhammad Ali", "Example Boxer"]
         assert [a.text for a in sections["Middleweight"]] == ["Example Boxer"]
         profile = client.get(sections["Heavyweight"][0].get("href"))

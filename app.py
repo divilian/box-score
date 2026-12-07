@@ -9,6 +9,29 @@ from pymongo.errors import ServerSelectionTimeoutError
 from mongo_service import DEFAULT_URI, start_local_mongod
 
 
+WEIGHT_CLASS_LIMITS = {
+    "heavyweight": float("inf"),
+    "bridgerweight": 224,
+    "cruiserweight": 200,
+    "lightheavyweight": 175,
+    "supermiddleweight": 168,
+    "middleweight": 160,
+    "superwelterweight": 154, "lightmiddleweight": 154, "juniormiddleweight": 154,
+    "welterweight": 147,
+    "superlightweight": 140, "lightwelterweight": 140, "juniorwelterweight": 140,
+    "lightweight": 135,
+    "superfeatherweight": 130, "juniorlightweight": 130,
+    "featherweight": 126,
+    "superbantamweight": 122, "juniorfeatherweight": 122,
+    "bantamweight": 118,
+    "superflyweight": 115, "juniorbantamweight": 115,
+    "flyweight": 112,
+    "lightflyweight": 108, "juniorflyweight": 108,
+    "minimumweight": 105, "strawweight": 105, "miniflyweight": 105,
+    "atomweight": 102,
+}
+
+
 AGE_COLORS = {
     18: (  7, 90,   9),
     19: ( 56, 91,  24),
@@ -103,6 +126,12 @@ def surname_order(profile):
     return surname(profile).casefold(), profile["name"].casefold(), profile["slug"]
 
 
+def weight_class_order(group):
+    name, _ = group
+    normalized = re.sub(r"[\s-]+", "", name)
+    return -WEIGHT_CLASS_LIMITS.get(normalized, 0), name == "unlisted weight class", name
+
+
 def create_app():
     app = Flask(__name__)
     uri = os.getenv("MONGO_URI", DEFAULT_URI)
@@ -131,7 +160,7 @@ def create_app():
             classes = {c.strip().casefold() for c in profile.get("weight_classes", []) if c.strip()}
             for weight_class in classes or {"unlisted weight class"}:
                 groups.setdefault(weight_class, []).append(profile)
-        return render_template("index.html", groups=groups)
+        return render_template("index.html", groups=sorted(groups.items(), key=weight_class_order))
 
     @app.get("/boxers/<slug>")
     def boxer_page(slug):
