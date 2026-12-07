@@ -147,7 +147,25 @@ def create_app():
                              scheduled_rounds=fight.get("scheduled_rounds"),
                              stoppage_round=result.get("round")))
 
+        record = boxer.get("reported_career_record") or {}
+        record_fields = (
+            ("wins", "win", "wins"),
+            ("losses", "loss", "losses"),
+            ("draws", "draw", "draws"),
+            ("no_contests", "no contest", "no contests"),
+        )
+        record_parts = []
+        career_total = None
+        if any(record.get(field) not in (None, "") for field, _, _ in record_fields):
+            career_total = 0
+            for field, singular, plural in record_fields:
+                count = record.get(field) or 0
+                career_total += count
+                if field != "no_contests" or count:
+                    record_parts.append(f"{count} {singular if count == 1 else plural}")
+
         return render_template("boxer.html", boxer=boxer, surname=surname(boxer),
-                               rows=rows, opponents=opponents)
+                               rows=rows, opponents=opponents,
+                               career_record=", ".join(record_parts), career_total=career_total)
 
     return app

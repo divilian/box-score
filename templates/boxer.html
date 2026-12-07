@@ -11,7 +11,8 @@
   <style>
     body { max-width: 56rem; margin: auto; padding: 1.25rem; color: #24211e; background: #faf8f3; font: 1rem/1.5 Georgia, serif; }
     header { border-bottom: 3px solid #882d27; font: bold 1.3rem system-ui, sans-serif; padding-bottom: .5rem; }
-    h1 { line-height: 1.1; font-size: 2.6rem; }
+    h1 { line-height: 1.1; font-size: 2.6rem; margin-bottom: .25rem; }
+    .career-summary { margin-top: 0; }
     figure { float: right; width: min(33%, 12rem); margin: 0 0 1rem 1rem; }
     img { width: 100%; }
     figcaption { font-size: .75rem; }
@@ -46,13 +47,18 @@
   </figure>
   {% endif %}
   <h1>{{ boxer.name }}</h1>
+  {% if career_record %}
+  <p class="career-summary">{{ career_record }}</p>
+  {% endif %}
   <dl>
     {% if boxer.birth_date %}<dt>Born</dt><dd>{{ boxer.birth_date.date() }}</dd>{% endif %}
     {% for field, label in [('birth_place', 'Birthplace'), ('nationality', 'Nationality'), ('stance', 'Stance'), ('height_inches', 'Height'), ('reach_inches', 'Reach')] %}
       {% if boxer[field] is defined %}<dt>{{ label }}</dt><dd>{{ boxer[field] }}{% if field.endswith('_inches') %} in{% endif %}</dd>{% endif %}
     {% endfor %}
   </dl>
-  <h2>Recorded bouts</h2>
+  {% set listed = rows|length %}
+  {% set bout_count = career_total if career_total is not none else listed %}
+  <h2>Recorded bouts{%- if not boxer.fight_history_complete %} ({{ listed }}{% if career_total is not none %} of {{ career_total }}{% endif %} {{ 'bout' if bout_count == 1 else 'bouts' }} listed){% endif %}</h2>
   {% if rows %}
   <div class="bouts">
   <table>

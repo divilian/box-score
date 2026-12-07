@@ -81,6 +81,10 @@ later; no such storage is required for the prototype.
 | `no_contests` | Integer | Reported no-contests, if known. |
 | `as_of_date` | Date | Snapshot date if the record was not necessarily final. |
 
+When displaying a reported career record with at least one outcome count,
+treat blank or omitted outcome counts as zero and include them in the career
+total. If no outcome counts are supplied, the career total is unknown.
+
 A separate `sources` entry should identify the reference for this claim.
 Do not automatically overwrite this object with aggregated totals. The
 reported record and a calculated record may differ while our fight coverage
@@ -365,8 +369,8 @@ We will choose a complete controlled vocabulary when we implement imports.
   `winner_slug` must be one of those two participants; otherwise it is absent.
 - Rounds and record counts must be nonnegative where applicable; a stoppage
   round must be positive.
-- Unknowns are omitted rather than fabricated; missing no-contest counts
-  must not silently be interpreted as zero.
+- Unknowns are omitted rather than fabricated. In pre-fight records, missing
+  outcome counts remain unknown.
 - Timestamps are populated on insert/update.
 - Source/reference structure and external media links are validated before
   a profile or fight is published.
