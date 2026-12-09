@@ -1,5 +1,5 @@
 {% macro stats(side) %}
-      <td{% if side.color %} style="color: rgb{{ side.color }}"{% endif %}>{{ side.age if side.age is not none else '—' }}</td>
+      <td{% if side.color %} class="age" style="--age-color: rgb{{ side.color }}"{% endif %}>{{ side.age if side.age is not none else '—' }}</td>
       <td>{{ side.record }}</td><td>{{ side.weight }}</td>
 {% endmacro -%}
 <!doctype html>
@@ -9,7 +9,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ boxer.name }} · Box Score</title>
   <style>
-    body { max-width: 64rem; margin: auto; padding: 1.25rem; color: #24211e; background: hsl({{ background_hue }}, 55%, 92%); font: 1rem/1.5 Georgia, serif; }
+    body { max-width: 64rem; margin: auto; padding: 1.25rem; color: #24211e; background: hsl({{ background_hue }}, 55%, 88%); font: 1rem/1.5 Georgia, serif; }
     header { border-bottom: 3px solid #882d27; font: bold 1.3rem system-ui, sans-serif; padding-bottom: .5rem; }
     h1 { line-height: 1.1; font-size: 2.6rem; margin-bottom: .25rem; }
     .career-summary { margin-top: 0; }
@@ -39,9 +39,18 @@
     .bouts .championship :is(th, td) { font-weight: bold; }
     .bouts tbody th { white-space: nowrap; }
     a { color: #7e2822; }
+    .age { color: var(--age-color); }
+    body.dark { color: #fff; background: hsl({{ background_hue }}, 55%, 12%); }
+    .dark a { color: #ffaaa4; }
+    .dark .odds.favored { color: #ffb27d; }
+    .dark .odds.underdog { color: #a8baff; }
+    .dark .age { color: #fff; color: color-mix(in srgb, var(--age-color), white 55%); }
+    .dark .odds:not(.favored, .underdog) { color: inherit; }
+    .dark .bouts .loss { background-color: #343434; }
+    .dark .bouts .draw { background-color: #292929; }
   </style>
 </head>
-<body>
+<body{% if dark_page %} class="dark"{% endif %}>
 <header><a href="{{ url_for('index') }}">Box Score</a></header>
 <main>
   {% if boxer.portrait and boxer.portrait.url %}

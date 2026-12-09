@@ -233,8 +233,9 @@ def create_app():
         # A stable hash keeps the tint consistent across visits and app restarts.
         digest = sha256(slug.encode("utf-8")).digest()
         background_hue = int.from_bytes(digest[:4], "big") * 360 / 2**32
+        dark_page = bool(digest[4] & 1)
         return render_template("boxer.html", boxer=boxer, surname=surname(boxer),
-                               background_hue=background_hue,
+                               background_hue=background_hue, dark_page=dark_page,
                                rows=rows, opponents=opponents,
                                career_record=", ".join(record_parts), career_total=career_total)
 
