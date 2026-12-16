@@ -1,3 +1,4 @@
+from datetime import datetime
 from unittest.mock import patch
 from xml.etree import ElementTree
 
@@ -28,6 +29,7 @@ def test_browse_by_weight_class(monkeypatch):
         assert profile.status_code == 200
         db.boxers.find_one.assert_called_once_with({"slug": "muhammad-ali"})
         assert "<h1>Muhammad Ali</h1>" in profile.text
+        assert "<dt>Weight class</dt><dd>Heavyweight</dd>" in profile.text
         assert '<a href="/">Box Score</a>' in profile.text
 
 
@@ -55,3 +57,33 @@ def test_browse_infers_divisions_from_classified_bouts(monkeypatch):
             "Cruiserweight": ["Evander Holyfield", "Dwight Muhammad Qawi"],
             "Unlisted weight class": ["Other Boxer"],
         }
+
+
+def test_profile_lists_career_weight_classes(monkeypatch):
+    monkeypatch.setenv("BOXSCORE_DB", "boxing_test")
+    boxer = {
+        "name": "Example Boxer", "slug": "example",
+        "weight_classes": ["heavyweight", "Light-heavyweight"],
+    }
+    opponent = {"name": "Other Boxer", "slug": "other"}
+    fight = {
+        "date": datetime(2000, 1, 2),
+        "weight_class": "light heavyweight",
+        "participants": [{"boxer_slug": "example"}, {"boxer_slug": "other"}],
+        "result": {"outcome": "draw"},
+    }
+    with patch("app.MongoClient") as factory:
+        db = factory.return_value["boxing_test"]
+        db.boxers.find_one.return_value = boxer
+        db.boxers.find.return_value = [boxer, opponent]
+        db.fights.find.return_value.sort.return_value = [fight]
+        client = create_app().test_client()
+        profile = client.get("/boxers/example")
+        assert profile.status_code == 200
+        assert "<dt>Weight classes</dt><dd>Light heavyweight, heavyweight</dd>" in profile.text
+        db.boxers.find_one.return_value = opponent
+        profile = client.get("/boxers/other")
+        assert "<dt>Weight class</dt><dd>Light heavyweight</dd>" in profile.text
+        db.fights.find.return_value.sort.return_value = []
+        profile = client.get("/boxers/other")
+        assert "<dt>Weight class" not in profile.text

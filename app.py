@@ -127,8 +127,12 @@ def surname_order(profile):
     return surname(profile).casefold(), profile["name"].casefold(), profile["slug"]
 
 
-def weight_class_order(group):
-    name, _ = group
+def normalize_weight_classes(names):
+    return {" ".join(name.casefold().replace("-", " ").split())
+            for name in names if name.strip()}
+
+
+def weight_class_order(name):
     normalized = re.sub(r"[\s-]+", "", name)
     return -WEIGHT_CLASS_LIMITS.get(normalized, 0), name == "unlisted weight class", name
 
@@ -167,13 +171,12 @@ def create_app():
         groups = {}
         for profile in sorted(profiles, key=surname_order):
             recorded = bout_classes[profile["slug"]].union(profile.get("weight_classes", []))
-            classes = {
-                " ".join(name.casefold().replace("-", " ").split())
-                for name in recorded if name.strip()
-            }
+            classes = normalize_weight_classes(recorded)
             for weight_class in classes or {"unlisted weight class"}:
                 groups.setdefault(weight_class, []).append(profile)
-        return render_template("index.html", groups=sorted(groups.items(), key=weight_class_order))
+        return render_template("index.html", groups=sorted(
+            groups.items(), key=lambda group: weight_class_order(group[0])
+        ))
 
     @app.get("/boxers/<slug>")
     def boxer_page(slug):
@@ -184,6 +187,11 @@ def create_app():
         fights = list(db.fights.find({"participants.boxer_slug": slug}).sort(
             [("date", 1), ("key", 1)]
         ))
+        classes = normalize_weight_classes([
+            *boxer.get("weight_classes", []),
+            *(fight["weight_class"] for fight in fights if fight.get("weight_class")),
+        ])
+        weight_classes = sorted(classes, key=weight_class_order, reverse=True)
         slugs = {p["boxer_slug"] for fight in fights for p in fight["participants"]
                  if p["boxer_slug"] != slug}
         opponents = {p["slug"]: p for p in db.boxers.find(
@@ -235,6 +243,7 @@ def create_app():
         background_hue = int.from_bytes(digest[:4], "big") * 360 / 2**32
         dark_page = bool(digest[4] & 1)
         return render_template("boxer.html", boxer=boxer, surname=surname(boxer),
+                               weight_classes=weight_classes,
                                background_hue=background_hue, dark_page=dark_page,
                                rows=rows, opponents=opponents,
                                career_record=", ".join(record_parts), career_total=career_total)
