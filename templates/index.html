@@ -3,11 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Box Score · Boxers by weight class</title>
+  <title>{% block title %}Box Score · Boxers by weight class{% endblock %}</title>
   <style>
     body { max-width: 56rem; margin: auto; padding: 1.25rem; color: #24211e; background: #faf8f3; font: 1rem/1.5 Georgia, serif; }
     header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-bottom: 3px solid #882d27; font: bold 1.3rem system-ui, sans-serif; padding-bottom: .5rem; }
     header img { width: min(9rem, 30%); height: auto; }
+    .preferences-link { display: block; font-size: .85rem; font-weight: normal; }
     h1 { font-size: 2.6rem; line-height: 1.1; }
     a { color: #7e2822; }
     .boxer-columns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 1rem; }
@@ -22,10 +23,14 @@
 </head>
 <body>
 <header>
-  Box Score
+  <div>
+    {% block brand %}Box Score{% endblock %}
+    <a class="preferences-link" href="{{ url_for('preferences') }}">Preferences</a>
+  </div>
   <img src="{{ url_for('static', filename='images/logo.png') }}" alt="" width="1536" height="1024">
 </header>
 <main>
+  {% block content %}
   <h1>Boxers by weight class</h1>
   {% for weight_class, profiles in groups %}
   <section>
@@ -45,6 +50,7 @@
   {% else %}
   <p>No boxers recorded yet.</p>
   {% endfor %}
+  {% endblock %}
 </main>
 </body>
 </html>

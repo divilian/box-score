@@ -2,6 +2,7 @@
       <td{% if side.color %} class="age" style="--age-color: rgb{{ side.color }}"{% endif %}>{{ side.age if side.age is not none else '—' }}</td>
       <td>{{ side.record }}</td><td>{{ side.weight }}</td>
 {% endmacro -%}
+{% set color_pages = session.get('color_pages', true) -%}
 <!doctype html>
 <html lang="en">
 <head>
@@ -9,8 +10,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ boxer.name }} · Box Score</title>
   <style>
-    body { max-width: 64rem; margin: auto; padding: 1.25rem; color: #24211e; background: hsl({{ background_hue }}, 55%, 88%); font: 1rem/1.5 Georgia, serif; }
+    body { max-width: 64rem; margin: auto; padding: 1.25rem; color: #24211e; background: {% if color_pages %}hsl({{ background_hue }}, 55%, 88%){% else %}#faf8f3{% endif %}; font: 1rem/1.5 Georgia, serif; }
     header { border-bottom: 3px solid #882d27; font: bold 1.3rem system-ui, sans-serif; padding-bottom: .5rem; }
+    .preferences-link { display: block; font-size: .85rem; font-weight: normal; }
     h1 { line-height: 1.1; font-size: 2.6rem; margin-bottom: .25rem; }
     .career-summary { margin-top: 0; }
     figure { float: right; width: min(33%, 12rem); margin: 0 0 1rem 1rem; }
@@ -50,8 +52,11 @@
     .dark .bouts .draw { background-color: #292929; }
   </style>
 </head>
-<body{% if dark_page %} class="dark"{% endif %}>
-<header><a href="{{ url_for('index') }}">Box Score</a></header>
+<body{% if color_pages and dark_page %} class="dark"{% endif %}>
+<header>
+  <a href="{{ url_for('index') }}">Box Score</a>
+  <a class="preferences-link" href="{{ url_for('preferences') }}">Preferences</a>
+</header>
 <main>
   {% if boxer.portrait and boxer.portrait.url %}
   <figure>

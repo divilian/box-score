@@ -87,3 +87,34 @@ def test_profile_lists_career_weight_classes(monkeypatch):
         db.fights.find.return_value.sort.return_value = []
         profile = client.get("/boxers/other")
         assert "<dt>Weight class" not in profile.text
+
+
+def test_color_pages_preference(monkeypatch):
+    monkeypatch.setenv("BOXSCORE_DB", "boxing_test")
+    with patch("app.MongoClient") as factory:
+        db = factory.return_value["boxing_test"]
+        db.boxers.find_one.side_effect = lambda query: {"name": "Example Boxer", **query}
+        app = create_app()
+        client = app.test_client()
+        preferences_link = '<a class="preferences-link" href="/preferences">Preferences</a>'
+        assert preferences_link in client.get("/").text
+        assert 'name="color_pages" checked' in client.get("/preferences").text
+        dark = client.get("/boxers/muhammad-ali").text
+        light = client.get("/boxers/example").text
+        assert '<body class="dark">' in dark
+        assert preferences_link in dark
+        assert "background: hsl(" in light
+
+        saved = client.post("/preferences", data={}, follow_redirects=True)
+        assert saved.history[0].status_code == 303
+        assert 'name="color_pages">' in saved.text
+        for slug in ("muhammad-ali", "example"):
+            profile = client.get(f"/boxers/{slug}").text
+            assert "background: #faf8f3" in profile
+            assert '<body class="dark">' not in profile
+        assert '<body class="dark">' in app.test_client().get("/boxers/muhammad-ali").text
+
+        restored = client.post("/preferences", data={"color_pages": "on"}, follow_redirects=True)
+        assert 'name="color_pages" checked' in restored.text
+        assert client.get("/boxers/muhammad-ali").text == dark
+        assert client.get("/boxers/example").text == light

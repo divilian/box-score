@@ -1,0 +1,12 @@
+{% extends "index.html" %}
+
+{% block title %}Preferences · Box Score{% endblock %}
+{% block brand %}<a href="{{ url_for('index') }}">Box Score</a>{% endblock %}
+
+{% block content %}
+  <h1>Preferences</h1>
+  <form method="post" action="{{ url_for('preferences') }}">
+    <label><input type="checkbox" name="color_pages"{% if session.get('color_pages', true) %} checked{% endif %}> Color pages</label>
+    <p><button type="submit">Submit</button></p>
+  </form>
+{% endblock %}

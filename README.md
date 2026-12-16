@@ -86,6 +86,27 @@ examples, constraints, and indexing decisions.
 - Do not assume a development database can safely overwrite production after
   production data begins to evolve independently.
 
+### Session signing key
+
+Install dotenv support with the project virtual environment active.
+
+```bash
+python -m pip install python-dotenv
+```
+
+Run this from the project root to create a private `.env` with a random key.
+
+```bash
+(umask 077; set -o noclobber; boxscore_key=$(openssl rand -hex 32) && printf 'BOXSCORE_SECRET_KEY=%s\n' "$boxscore_key" > .env)
+```
+
+If `.env` already exists, add `BOXSCORE_SECRET_KEY` to it with a value from
+`openssl rand -hex 32`. Git ignores the root `.env`.
+
+Restart the app after setting the key. An exported `BOXSCORE_SECRET_KEY` takes
+precedence over `.env`. Use the same key for all app workers and across
+restarts. Without either setting, the app generates a temporary key at startup.
+
 ## Data management
 
 Box Score maintains a deliberate separation between software and data:

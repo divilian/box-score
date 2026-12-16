@@ -2,8 +2,11 @@ import os
 import re
 from collections import defaultdict
 from hashlib import sha256
+from pathlib import Path
+from secrets import token_hex
 
-from flask import Flask, abort, render_template
+from dotenv import dotenv_values
+from flask import Flask, abort, redirect, render_template, request, session, url_for
 from pymongo import MongoClient
 from pymongo.errors import ServerSelectionTimeoutError
 
@@ -139,6 +142,12 @@ def weight_class_order(name):
 
 def create_app():
     app = Flask(__name__)
+    app.config["SECRET_KEY"] = (
+        os.getenv("BOXSCORE_SECRET_KEY")
+        or dotenv_values(Path(__file__).with_name(".env")).get("BOXSCORE_SECRET_KEY")
+        or token_hex(32)
+    )
+    app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     uri = os.getenv("MONGO_URI", DEFAULT_URI)
     client = MongoClient(uri,
                          connect=False, serverSelectionTimeoutMS=5000)
@@ -177,6 +186,13 @@ def create_app():
         return render_template("index.html", groups=sorted(
             groups.items(), key=lambda group: weight_class_order(group[0])
         ))
+
+    @app.route("/preferences", methods=["GET", "POST"])
+    def preferences():
+        if request.method == "POST":
+            session["color_pages"] = "color_pages" in request.form
+            return redirect(url_for("preferences"), code=303)
+        return render_template("preferences.html")
 
     @app.get("/boxers/<slug>")
     def boxer_page(slug):
