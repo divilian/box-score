@@ -60,8 +60,11 @@ guessed.
 | Presentation | HTML + CSS (minimal JavaScript if useful) |
 | Database | MongoDB Community Edition |
 | Production app server | Gunicorn |
-| Production web server | Nginx with HTTPS |
+| Production web server | Apache with HTTPS |
 | Source control | Git / GitHub |
+
+See [docs/deployment.md](docs/deployment.md) for the server setup, database
+transfer, and deployment checks.
 
 The MongoDB database is named **`boxing`** and has two collections:
 
@@ -88,11 +91,8 @@ examples, constraints, and indexing decisions.
 
 ### Session signing key
 
-Install dotenv support with the project virtual environment active.
-
-```bash
-python -m pip install python-dotenv
-```
+Install the dependencies from `requirements.txt` in the project virtual
+environment before starting the app.
 
 Run this from the project root to create a private `.env` with a random key.
 
