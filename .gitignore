@@ -1,5 +1,6 @@
 __pycache__
 data/media-research.jsonl
+data/transfer/*
 /.chatgpt-history/
 /CONTEXT.md
 /AGENTS.md
