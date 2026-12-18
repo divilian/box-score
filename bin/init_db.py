@@ -68,6 +68,11 @@ BOXER_SCHEMA = object_schema({
         **RECORD_FIELDS,
         "as_of_date": DATE,
     }),
+    "championship_reigns": array_of(object_schema({
+        "first_fight_key": NONEMPTY_STRING,
+        "last_fight_key": NONEMPTY_STRING,
+        "sources": array_of(SOURCE),
+    }, required=("first_fight_key", "last_fight_key"))),
     "fight_history_complete": BOOLEAN,
     "published": BOOLEAN,
 }, required=("_id", "name", "slug", "fight_history_complete", "published",

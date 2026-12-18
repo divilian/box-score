@@ -140,6 +140,54 @@ def weight_class_order(name):
     return -WEIGHT_CLASS_LIMITS.get(normalized, 0), name == "unlisted weight class", name
 
 
+def title_weight_classes(titles):
+    classes = normalize_weight_classes(
+        name for title in titles
+        for name in re.findall(r"\b(?:(?:junior|light|super)[ -]+)?[a-z]+weight\b",
+                               title, re.IGNORECASE)
+    )
+    return {name for name in classes if name.replace(" ", "") in WEIGHT_CLASS_LIMITS}
+
+
+def championship_reign_label(first, last, reign):
+    opening_class = first.get("weight_class")
+    if opening_class:
+        classes = normalize_weight_classes([opening_class])
+        if classes:
+            return classes.pop()
+
+    classes = title_weight_classes(first.get("titles_at_stake", []))
+    if len(classes) > 1:
+        closing_classes = title_weight_classes(last.get("titles_at_stake", []))
+        classes = classes & closing_classes or classes
+    if len(classes) != 1:
+        sourced_classes = title_weight_classes(
+            source.get("title", "") for source in reign.get("sources", [])
+        )
+        classes = classes & sourced_classes if classes else sourced_classes
+    return classes.pop() if len(classes) == 1 else "division unknown"
+
+
+def championship_reign_classes(fights, reigns):
+    classes = [set() for _ in fights]
+    labels = [[] for _ in fights]
+    if not reigns:
+        return classes, labels
+
+    positions = {fight.get("key"): index for index, fight in enumerate(fights)}
+    for reign in reigns:
+        first = positions.get(reign["first_fight_key"])
+        last = positions.get(reign["last_fight_key"])
+        if first is None or last is None or last < first:
+            continue
+        for index in range(first, last + 1):
+            classes[index].add("reign")
+        classes[first].add("reign-start")
+        classes[last].add("reign-end")
+        labels[(first + last) // 2].append(championship_reign_label(fights[first], fights[last], reign))
+    return classes, labels
+
+
 def create_app():
     app = Flask(__name__)
     app.config["SECRET_KEY"] = (
@@ -213,8 +261,9 @@ def create_app():
         opponents = {p["slug"]: p for p in db.boxers.find(
             {"slug": {"$in": list(slugs)}}, {"slug": 1, "name": 1, "birth_date": 1}
         )}
+        reign_classes, reign_labels = championship_reign_classes(fights, boxer.get("championship_reigns"))
         rows = []
-        for fight in fights:
+        for fight, reign, labels in zip(fights, reign_classes, reign_labels):
             participants = {p["boxer_slug"]: p for p in fight["participants"]}
             featured = participants.pop(slug)
             opponent, other = participants.popitem()
@@ -230,6 +279,8 @@ def create_app():
                              outcome=outcome, method=result.get("method"),
                              odds=betting_line(fight, slug),
                              video_id=bout_video_id(fight),
+                             reign_classes=reign,
+                             reign_labels=labels,
                              championship=any(
                                  re.search(r"\b(?:world|lineal|the ring)\b", title, re.IGNORECASE)
                                  for title in fight.get("titles_at_stake", [])

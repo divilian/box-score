@@ -21,13 +21,19 @@
     dl { display: grid; grid-template-columns: max-content auto; gap: .25rem 1rem; }
     dd { margin: 0; }
     h2 { clear: both; }
-    .bouts { overflow-x: auto; }
+    .bouts { overflow-x: auto; padding-inline-start: calc(var(--reign-label-count, 0) * 1rem); }
     .bouts td { white-space: nowrap; }
     table { border-collapse: collapse; width: 100%; }
     th, td { padding: .5rem .65rem; text-align: center; border-bottom: 1px solid #c9c3b8; }
     .fighter, th[scope="row"] { text-align: left; }
     .bouts tbody { border-bottom: 1px solid #c9c3b8; }
     .bouts tbody :is(th, td) { border: 0; padding-block: .15rem; font-variant-numeric: tabular-nums; }
+    .bouts .reign { --reign-border: 3px solid #d33831; border-inline: var(--reign-border); }
+    .bouts .reign-start { border-top: var(--reign-border); }
+    .bouts .reign-end { border-bottom: var(--reign-border); }
+    .reign-date { display: grid; grid-template-columns: 0 1fr; align-items: center; }
+    .reign-labels { display: flex; gap: .125rem; justify-self: end; margin-inline-end: 1rem; }
+    .reign-label { color: #a32e28; font: .6875rem/1 system-ui, sans-serif; writing-mode: vertical-rl; transform: rotate(180deg); }
     .video { text-align: center; }
     .video a { display: inline-block; vertical-align: middle; }
     .video img { display: block; width: 72px; height: auto; }
@@ -50,6 +56,7 @@
     .dark .odds:not(.favored, .underdog) { color: inherit; }
     .dark .bouts .loss { background-color: #343434; }
     .dark .bouts .draw { background-color: #292929; }
+    .dark .reign-label { color: #ff8179; }
   </style>
 </head>
 <body{% if color_pages and dark_page %} class="dark"{% endif %}>
@@ -81,13 +88,19 @@
   {% set bout_count = career_total if career_total is not none else listed %}
   <h2>Recorded bouts{%- if not boxer.fight_history_complete %} ({{ listed }}{% if career_total is not none %} of {{ career_total }}{% endif %} {{ 'bout' if bout_count == 1 else 'bouts' }} listed){% endif %}</h2>
   {% if rows %}
-  <div class="bouts">
+  {% set reign_label_count = rows|map(attribute='reign_labels')|map('length')|max %}
+  <div class="bouts"{% if reign_label_count %} style="--reign-label-count: {{ reign_label_count }}"{% endif %}>
   <table>
     <thead><tr><th>Date</th><th class="fighter">Fighter</th><th>Age</th><th>Pre-fight</th><th>Weight (lb)</th><th>Result</th><th>Method</th><th>Scheduled rounds</th><th>Odds</th><th scope="col" class="video">Video</th></tr></thead>
     {% for row in rows %}
-    <tbody class="{% if row.outcome in ('Loss', 'Draw') %}{{ row.outcome|lower }}{% endif %}{% if row.championship %} championship{% endif %}">
+    <tbody class="{% if row.outcome in ('Loss', 'Draw') %}{{ row.outcome|lower }}{% endif %}{% if row.championship %} championship{% endif %}{% if row.reign_classes %} {{ row.reign_classes|sort|join(' ') }}{% endif %}"{% if row.reign_classes %} aria-label="Championship reign bout"{% endif %}>
       <tr>
-        <td rowspan="2">{{ row.date }}</td>
+        <td rowspan="2">{% if row.reign_labels %}
+          <div class="reign-date">
+            <span class="reign-labels">{% for label in row.reign_labels %}<span class="reign-label">{{ label }}</span>{% endfor %}</span>
+            <span>{{ row.date }}</span>
+          </div>
+        {% else %}{{ row.date }}{% endif %}</td>
         <th scope="row" class="featured">{{ surname }}</th>
         {{ stats(row.featured) }}
         <td rowspan="2">{{ row.outcome }}</td>

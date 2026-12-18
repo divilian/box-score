@@ -89,6 +89,63 @@ def test_profile_lists_career_weight_classes(monkeypatch):
         assert "<dt>Weight class" not in profile.text
 
 
+def test_profile_outlines_the_featured_boxers_championship_reigns(monkeypatch):
+    monkeypatch.setenv("BOXSCORE_DB", "boxing_test")
+    boxer = {
+        "name": "Example Boxer", "slug": "example",
+        "championship_reigns": [
+            {"first_fight_key": "bout-2", "last_fight_key": "bout-4"},
+            {"first_fight_key": "bout-6", "last_fight_key": "bout-6",
+             "sources": [{"title": "WBC Lightweight Title Fights"}]},
+            {"first_fight_key": "bout-7", "last_fight_key": "missing-bout"},
+            {"first_fight_key": "bout-8", "last_fight_key": "bout-7"},
+        ],
+    }
+    opponent = {"name": "Other Boxer", "slug": "other"}
+    fights = [
+        {
+            "key": f"bout-{day}",
+            "date": datetime(2000, 1, day),
+            "participants": [{"boxer_slug": "example"}, {"boxer_slug": "other"}],
+            "result": {"outcome": "win", "winner_slug": "other" if day in (5, 7) else "example"},
+        }
+        for day in range(1, 9)
+    ]
+    fights[1]["titles_at_stake"] = ["WBC World light heavyweight title", "WBC World super middleweight title"]
+    fights[2]["result"] = {"outcome": "draw"}
+    fights[2]["weight_class"] = "light heavyweight"
+    fights[3]["titles_at_stake"] = ["WBC World super middleweight title"]
+    fights[4]["titles_at_stake"] = ["World Heavyweight Title"]
+
+    with patch("app.MongoClient") as factory:
+        db = factory.return_value["boxing_test"]
+        db.boxers.find_one.side_effect = [boxer, opponent]
+        db.boxers.find.return_value = [boxer, opponent]
+        db.fights.find.return_value.sort.return_value = fights
+        client = create_app().test_client()
+        for profile, expected in [
+            (boxer, [set(), {"reign", "reign-start"}, {"reign"}, {"reign", "reign-end"},
+                     set(), {"reign", "reign-start", "reign-end"}, set(), set()]),
+            (opponent, [set()] * len(fights)),
+        ]:
+            response = client.get(f"/boxers/{profile['slug']}")
+            assert response.status_code == 200
+            table = ElementTree.fromstring("<table>" + response.text.split("<table>")[1].split("</table>")[0]
+                                           + "</table>")
+            bouts = table.findall("tbody")
+            assert all(len(bout.findall("tr")) == 2 for bout in bouts)
+            assert [set(bout.get("class").split()) & {"reign", "reign-start", "reign-end"}
+                    for bout in bouts] == expected
+            if profile == boxer:
+                assert set(bouts[2].get("class").split()) == {"draw", "reign"}
+                assert set(bouts[4].get("class").split()) == {"loss", "championship"}
+                assert [bout.findtext(".//span[@class='reign-label']") for bout in bouts] == [
+                    None, None, "super middleweight", None, None, "lightweight", None, None,
+                ]
+            else:
+                assert not table.findall(".//span[@class='reign-label']")
+
+
 def test_color_pages_preference(monkeypatch):
     monkeypatch.setenv("BOXSCORE_DB", "boxing_test")
     with patch("app.MongoClient") as factory:
