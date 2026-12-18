@@ -2,7 +2,19 @@ from datetime import datetime
 from unittest.mock import patch
 from xml.etree import ElementTree
 
-from app import create_app
+from app import bout_stats, create_app
+
+
+def test_pre_fight_record_omits_missing_draws():
+    date = datetime(2000, 1, 2).date()
+    for counts, expected in [
+        ({}, "7–0"),
+        ({"draws": 0}, "7–0–0"),
+        ({"draws": 1}, "7–0–1"),
+        ({"no_contests": 1}, "7–0 (1 NC)"),
+    ]:
+        participant = {"pre_fight_record": {"wins": 7, "losses": 0, **counts}}
+        assert bout_stats(participant, {}, date)["record"] == expected
 
 
 def test_browse_by_weight_class(monkeypatch):

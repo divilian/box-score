@@ -77,7 +77,10 @@ def bout_stats(participant, profile, date):
     record = participant.get("pre_fight_record")
     record_text = "—"
     if record:
-        record_text = "–".join(str(record.get(field, "—")) for field in ("wins", "losses", "draws"))
+        record_text = "–".join(str(record.get(field, "—")) for field in ("wins", "losses"))
+        draws = record.get("draws")
+        if draws is not None:
+            record_text += f"–{draws}"
         if record.get("no_contests"):
             record_text += f" ({record['no_contests']} NC)"
     weight = participant.get("weight_lb")
