@@ -1,8 +1,10 @@
+{% macro age_marker() %}<sup class="age-marker" aria-label="Birth date disputed">*</sup>{% endmacro %}
 {% macro stats(side) %}
-      <td{% if side.color %} class="age" style="--age-color: rgb{{ side.color }}"{% endif %}>{{ side.age if side.age is not none else '—' }}</td>
+      <td{% if side.color %} class="age" style="--age-color: rgb{{ side.color }}"{% endif %}>{{ side.age if side.age is not none else '—' }}{% if side.age_uncertain %}{{ age_marker() }}{% endif %}</td>
       <td>{{ side.record }}</td><td>{{ side.weight }}</td>
 {% endmacro -%}
 {% set color_pages = session.get('color_pages', true) -%}
+{% set birth_estimated = boxer.birth_date_disputed if boxer.birth_date else boxer.birth_year -%}
 <!doctype html>
 <html lang="en">
 <head>
@@ -48,6 +50,8 @@
     .bouts tbody th { white-space: nowrap; }
     a { color: #7e2822; }
     .age { color: var(--age-color); }
+    .age-marker { font-size: .7em; line-height: 0; }
+    .age-note { font-size: .85rem; }
     body.dark { color: #fff; background: hsl({{ background_hue }}, 55%, 12%); }
     .dark a { color: #ffaaa4; }
     .dark .odds.favored { color: #ffb27d; }
@@ -76,7 +80,7 @@
   <p class="career-summary">{{ career_record }}</p>
   {% endif %}
   <dl>
-    {% if boxer.birth_date %}<dt>Born</dt><dd>{{ boxer.birth_date.date() }}</dd>{% endif %}
+    <dt>Born</dt><dd>{% if boxer.birth_date %}{{ boxer.birth_date.date() }}{% elif boxer.birth_year %}c. {{ boxer.birth_year }}{% else %}—{% endif %}{% if birth_estimated %}{{ age_marker() }}{% endif %}</dd>
     {% for field, label in [('birth_place', 'Birthplace'), ('nationality', 'Nationality'), ('stance', 'Stance'), ('height_inches', 'Height'), ('reach_inches', 'Reach')] %}
       {% if boxer[field] is defined %}<dt>{{ label }}</dt><dd>{{ boxer[field] }}{% if field.endswith('_inches') %} in{% endif %}</dd>{% endif %}
     {% endfor %}
@@ -122,6 +126,9 @@
   </table>
   </div>
   {% else %}<p>No bouts recorded yet.</p>{% endif %}
+  {% if birth_estimated or rows|selectattr('other.age_uncertain')|first %}
+  <p class="age-note">* Birth date disputed.</p>
+  {% endif %}
 </main>
 </body>
 </html>

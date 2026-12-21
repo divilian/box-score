@@ -51,6 +51,8 @@ BOXER_SCHEMA = object_schema({
     "birth_name": STRING,
     "nicknames": array_of(STRING),
     "birth_date": DATE,
+    "birth_year": COUNT,
+    "birth_date_disputed": BOOLEAN,
     "death_date": DATE,
     "birth_place": STRING,
     "nationality": STRING,

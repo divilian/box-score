@@ -73,6 +73,9 @@ def bout_stats(participant, profile, date):
     born = profile.get("birth_date")
     if born:
         age = date.year - born.year - ((date.month, date.day) < (born.month, born.day))
+    elif profile.get("birth_year"):
+        age = date.year - profile["birth_year"] - ((date.month, date.day) < (7, 1))
+    if age is not None:
         color = AGE_COLORS.get(age, (0, 255, 0) if age < 18 else (0, 0, 255))
     record = participant.get("pre_fight_record")
     record_text = "—"
@@ -91,7 +94,8 @@ def bout_stats(participant, profile, date):
             weight_text = weight_text.rstrip("0").rstrip(".")
         if weight_text.endswith(".5"):
             weight_text = weight_text[:-2] + "½"
-    return dict(age=age, color=color, record=record_text, weight=weight_text)
+    return dict(age=age, color=color, record=record_text, weight=weight_text,
+                age_uncertain=age is not None and (not born or profile.get("birth_date_disputed", False)))
 
 
 def betting_line(fight, slug):
@@ -218,7 +222,8 @@ def create_app():
     @app.get("/")
     def index():
         profiles = read_database(lambda: list(db.boxers.find(
-            {}, {"name": 1, "slug": 1, "weight_classes": 1, "last_name": 1}
+            {}, {"name": 1, "slug": 1, "weight_classes": 1, "last_name": 1,
+                 "fight_history_complete": 1, "reported_career_record": 1}
         )))
         classified_fights = read_database(lambda: list(db.fights.find(
             {"weight_class": {"$type": "string", "$ne": ""}},
@@ -228,12 +233,37 @@ def create_app():
         for fight in classified_fights:
             for participant in fight["participants"]:
                 bout_classes[participant["boxer_slug"]].add(fight["weight_class"])
+        reported_totals = {}
+        for profile in profiles:
+            record = profile.get("reported_career_record")
+            if record and not profile.get("fight_history_complete"):
+                total = sum(record.get(field, 0) for field in ("wins", "losses", "draws", "no_contests"))
+                if total:
+                    reported_totals[profile["slug"]] = total
+        bout_counts = {}
+        if reported_totals:
+            candidates = {"participants.boxer_slug": {"$in": list(reported_totals)}}
+            bout_counts = read_database(lambda: {
+                row["_id"]: row["count"]
+                for row in db.fights.aggregate([
+                    {"$match": candidates},
+                    {"$unwind": "$participants"},
+                    {"$match": candidates},
+                    {"$group": {"_id": "$participants.boxer_slug", "count": {"$sum": 1}}},
+                ])
+            })
         groups = {}
         for profile in sorted(profiles, key=surname_order):
-            recorded = bout_classes[profile["slug"]].union(profile.get("weight_classes", []))
+            slug = profile["slug"]
+            reported_total = reported_totals.get(slug)
+            profile["substantial_history"] = profile.get("fight_history_complete", False) or (
+                reported_total is not None and bout_counts.get(slug, 0) * 10 >= reported_total * 9
+            )
+            recorded = bout_classes[slug].union(profile.get("weight_classes", []))
             classes = normalize_weight_classes(recorded)
-            for weight_class in classes or {"unlisted weight class"}:
-                groups.setdefault(weight_class, []).append(profile)
+            for weight_class in classes:
+                if weight_class.replace(" ", "") in WEIGHT_CLASS_LIMITS:
+                    groups.setdefault(weight_class, []).append(profile)
         return render_template("index.html", groups=sorted(
             groups.items(), key=lambda group: weight_class_order(group[0])
         ))
@@ -262,9 +292,12 @@ def create_app():
         slugs = {p["boxer_slug"] for fight in fights for p in fight["participants"]
                  if p["boxer_slug"] != slug}
         opponents = {p["slug"]: p for p in db.boxers.find(
-            {"slug": {"$in": list(slugs)}}, {"slug": 1, "name": 1, "birth_date": 1}
+            {"slug": {"$in": list(slugs)}},
+            {"slug": 1, "name": 1, "birth_date": 1, "birth_year": 1, "birth_date_disputed": 1},
         )}
         reign_classes, reign_labels = championship_reign_classes(fights, boxer.get("championship_reigns"))
+        running_record = {"wins": 0, "losses": 0} if boxer.get("fight_history_complete") else None
+        outcome_fields = {"Win": "wins", "Loss": "losses", "Draw": "draws", "No contest": "no_contests"}
         rows = []
         for fight, reign, labels in zip(fights, reign_classes, reign_labels):
             participants = {p["boxer_slug"]: p for p in fight["participants"]}
@@ -276,6 +309,11 @@ def create_app():
                 outcome = "Win" if result.get("winner_slug") == slug else "Loss"
             else:
                 outcome = {"draw": "Draw", "no_contest": "No contest"}[result["outcome"]]
+            if running_record is not None:
+                if not featured.get("pre_fight_record"):
+                    featured = {**featured, "pre_fight_record": running_record.copy()}
+                field = outcome_fields[outcome]
+                running_record[field] = running_record.get(field, 0) + 1
             rows.append(dict(date=date, opponent=opponent,
                              featured=bout_stats(featured, boxer, date),
                              other=bout_stats(other, opponents.get(opponent, {}), date),

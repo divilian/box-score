@@ -43,6 +43,8 @@ and do not yet have public pages.
 | `birth_name` | String | No | Name at birth, when relevant; not a synonym for a longer version of `name`. |
 | `nicknames` | Array of strings | No | Zero or more known nicknames. |
 | `birth_date` | Date | No | Date of birth, if reliably known. |
+| `birth_year` | Integer | No | Best supported birth year when a full date is unavailable. A full `birth_date` takes precedence. |
+| `birth_date_disputed` | Boolean | No | Marks a stored birth date as disputed or approximate. Record the evidence in `sources`. |
 | `death_date` | Date | No | Date of death, if applicable and known. |
 | `birth_place` | String | No | Place of birth, as human-readable text. |
 | `nationality` | String | No | Human-readable nationality. |
@@ -324,7 +326,7 @@ verified and cited during data entry; the example is not a sourced import.
 
 | Derived value | Calculation / rule |
 | --- | --- |
-| Boxer's age on fight day | Full years between `birth_date` and `date`. |
+| Boxer's age on fight day | Full years between `birth_date` and `date`. For a year-only estimate, use July 1 for the calculation and display only the year in the biography. An asterisk marks uncertain or unknown ages. |
 | Opponent's age | Same calculation using the other participant's boxer document. |
 | Age text color | Exact project's RGB mapping, indexed by integer age. |
 | Opponent's hyperlink | Opponent boxer exists and `published=true`. |

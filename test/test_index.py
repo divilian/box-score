@@ -2,6 +2,8 @@ from datetime import datetime
 from unittest.mock import patch
 from xml.etree import ElementTree
 
+import pytest
+
 from app import bout_stats, create_app
 
 
@@ -17,9 +19,97 @@ def test_pre_fight_record_omits_missing_draws():
         assert bout_stats(participant, {}, date)["record"] == expected
 
 
+def test_bout_ages_mark_uncertain_birth_dates():
+    fight_date = datetime(1961, 2, 7).date()
+    for profile, expected_age, expected_marker in [
+        ({"birth_date": datetime(1942, 1, 17)}, 19, False),
+        ({"birth_date": datetime(1932, 5, 8), "birth_date_disputed": True}, 28, True),
+        ({"birth_year": 1924}, 36, True),
+        ({}, None, False),
+        ({"birth_date_disputed": True}, None, False),
+        ({"birth_date": datetime(1942, 1, 17), "birth_year": 1941}, 19, False),
+    ]:
+        stats = bout_stats({}, profile, fight_date)
+        assert stats["age"] == expected_age
+        assert stats["age_uncertain"] == expected_marker
+
+
+@pytest.mark.parametrize(("featured_birth", "opponent_birth", "expected_birth", "expected_ages"), [
+    ({"birth_year": 1924}, {"birth_date": datetime(1932, 5, 8), "birth_date_disputed": True},
+     ("c. 1924", "*"), [("36", "*"), ("28", "*")]),
+    ({}, {"birth_year": 1932}, ("—", None), [("—", None), ("28", "*")]),
+    ({"birth_date_disputed": True}, {}, ("—", None), [("—", None), ("—", None)]),
+])
+def test_profile_marks_estimated_ages(monkeypatch, featured_birth, opponent_birth, expected_birth, expected_ages):
+    monkeypatch.setenv("BOXSCORE_DB", "boxing_test")
+    boxer = {"name": "Example Boxer", "slug": "example", **featured_birth}
+    opponent = {"name": "Other Boxer", "slug": "other", **opponent_birth}
+    fight = {
+        "date": datetime(1961, 2, 7),
+        "participants": [{"boxer_slug": "example"}, {"boxer_slug": "other"}],
+        "result": {"outcome": "win", "winner_slug": "example"},
+    }
+    with patch("app.MongoClient") as factory:
+        db = factory.return_value["boxing_test"]
+        db.boxers.find_one.return_value = boxer
+        db.boxers.find.return_value = [opponent]
+        db.fights.find.return_value.sort.return_value = [fight]
+        page = create_app().test_client().get("/boxers/example")
+    assert page.status_code == 200
+    main = ElementTree.fromstring("<main>" + page.text.split("<main>")[1].split("</main>")[0] + "</main>")
+    born = main.find(".//dd")
+    assert (born.text, born.findtext("sup")) == expected_birth
+    featured_row, opponent_row = main.findall(".//tbody/tr")
+    ages = [featured_row.findall("td")[1], opponent_row.find("td")]
+    assert [(td.text, td.findtext("sup")) for td in ages] == expected_ages
+    notes = [p.text for p in main.findall("p") if p.get("class") == "age-note"]
+    assert notes == (["* Birth date disputed."] if any(marker for _, marker in expected_ages) else [])
+
+
+def test_profile_fills_missing_featured_records_from_complete_history(monkeypatch):
+    monkeypatch.setenv("BOXSCORE_DB", "boxing_test")
+    boxer = {"name": "Example Boxer", "slug": "example", "fight_history_complete": True}
+    opponent = {"name": "Other Boxer", "slug": "other", "fight_history_complete": True}
+    results = [
+        {"outcome": "win", "winner_slug": "example"},
+        {"outcome": "win", "winner_slug": "other"},
+        {"outcome": "draw"},
+        {"outcome": "no_contest"},
+        {"outcome": "win", "winner_slug": "example"},
+    ]
+    fights = [
+        {
+            "date": datetime(2000, 1, day),
+            "participants": [{"boxer_slug": "example"}, {"boxer_slug": "other"}],
+            "result": result,
+        }
+        for day, result in enumerate(results, start=1)
+    ]
+    fights[2]["participants"][0]["pre_fight_record"] = {"wins": 7, "losses": 2, "draws": 0}
+
+    with patch("app.MongoClient") as factory:
+        db = factory.return_value["boxing_test"]
+        db.boxers.find_one.side_effect = [boxer, {**boxer, "fight_history_complete": False}]
+        db.boxers.find.return_value = [opponent]
+        db.fights.find.return_value.sort.return_value = fights
+        client = create_app().test_client()
+        for expected in [
+            ["0–0", "1–0", "7–2–0", "1–1–1", "1–1–1 (1 NC)"],
+            ["—", "—", "7–2–0", "—", "—"],
+        ]:
+            response = client.get("/boxers/example")
+            assert response.status_code == 200
+            table = ElementTree.fromstring("<table>" + response.text.split("<table>")[1].split("</table>")[0]
+                                           + "</table>")
+            bouts = table.findall("tbody")
+            assert [bout.findall("tr")[0].findall("td")[2].text for bout in bouts] == expected
+            assert [bout.findall("tr")[1].findall("td")[1].text for bout in bouts] == ["—"] * len(fights)
+
+
 def test_browse_by_weight_class(monkeypatch):
     monkeypatch.setenv("BOXSCORE_DB", "boxing_test")
-    ali = {"name": "Muhammad Ali", "slug": "muhammad-ali", "weight_classes": ["heavyweight"]}
+    ali = {"name": "Muhammad Ali", "slug": "muhammad-ali", "weight_classes": ["heavyweight"],
+           "fight_history_complete": True}
     other = {
         "name": "Example Boxer",
         "slug": "example",
@@ -35,7 +125,10 @@ def test_browse_by_weight_class(monkeypatch):
         main = ElementTree.fromstring("<main>" + page.text.split("<main>")[1].split("</main>")[0] + "</main>")
         sections = {s.findtext("h2"): s.findall(".//a") for s in main.findall("section")}
         assert list(sections) == ["Heavyweight", "Cruiserweight", "Light heavyweight", "Middleweight"]
-        assert [a.text for a in sections["Heavyweight"]] == ["Muhammad Ali", "Example Boxer"]
+        complete, incomplete = sections["Heavyweight"]
+        assert complete.findtext("strong") == "Muhammad Ali"
+        assert incomplete.text == "Example Boxer"
+        assert incomplete.find("strong") is None
         assert [a.text for a in sections["Middleweight"]] == ["Example Boxer"]
         profile = client.get(sections["Heavyweight"][0].get("href"))
         assert profile.status_code == 200
@@ -43,6 +136,29 @@ def test_browse_by_weight_class(monkeypatch):
         assert "<h1>Muhammad Ali</h1>" in profile.text
         assert "<dt>Weight class</dt><dd>Heavyweight</dd>" in profile.text
         assert '<a href="/">Box Score</a>' in profile.text
+
+
+def test_browse_bolds_mostly_complete_histories(monkeypatch):
+    monkeypatch.setenv("BOXSCORE_DB", "boxing_test")
+    with patch("app.MongoClient") as factory:
+        db = factory.return_value["boxing_test"]
+        db.boxers.find.return_value = [
+            {"name": "Near Complete", "slug": "near", "weight_classes": ["heavyweight"],
+             "reported_career_record": {"wins": 7, "losses": 1, "draws": 1, "no_contests": 1}},
+            {"name": "Partial", "slug": "partial", "weight_classes": ["heavyweight"],
+             "reported_career_record": {"wins": 9, "losses": 1}},
+            {"name": "Stub", "slug": "stub", "weight_classes": ["heavyweight"]},
+            {"name": "Empty", "slug": "empty", "weight_classes": ["heavyweight"],
+             "reported_career_record": {"wins": 0, "losses": 0}},
+        ]
+        db.fights.find.return_value = []
+        db.fights.aggregate.return_value = [{"_id": "near", "count": 9}, {"_id": "partial", "count": 8}]
+        page = create_app().test_client().get("/")
+        assert page.status_code == 200
+        main = ElementTree.fromstring("<main>" + page.text.split("<main>")[1].split("</main>")[0] + "</main>")
+        links = {a.get("href"): a.findtext("strong") for a in main.findall(".//section//a")}
+        assert links == {"/boxers/near": "Near Complete", "/boxers/partial": None,
+                         "/boxers/stub": None, "/boxers/empty": None}
 
 
 def test_browse_infers_divisions_from_classified_bouts(monkeypatch):
@@ -53,6 +169,7 @@ def test_browse_infers_divisions_from_classified_bouts(monkeypatch):
             {"name": "Evander Holyfield", "slug": "holyfield", "weight_classes": ["heavyweight"]},
             {"name": "Dwight Muhammad Qawi", "slug": "qawi"},
             {"name": "Other Boxer", "slug": "other"},
+            {"name": "Unclassified Boxer", "slug": "unclassified", "weight_classes": ["unknown"]},
         ]
         db.fights.find.return_value = [
             {
@@ -67,7 +184,6 @@ def test_browse_infers_divisions_from_classified_bouts(monkeypatch):
         assert sections == {
             "Heavyweight": ["Evander Holyfield"],
             "Cruiserweight": ["Evander Holyfield", "Dwight Muhammad Qawi"],
-            "Unlisted weight class": ["Other Boxer"],
         }
 
 

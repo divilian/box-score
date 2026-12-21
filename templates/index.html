@@ -41,7 +41,7 @@
       {% for column in profiles|batch(column_size) %}
       <ul>
         {% for profile in column %}
-        <li><a href="{{ url_for('boxer_page', slug=profile.slug) }}">{{ profile.name }}</a></li>
+        <li><a href="{{ url_for('boxer_page', slug=profile.slug) }}">{% if profile.substantial_history %}<strong>{{ profile.name }}</strong>{% else %}{{ profile.name }}{% endif %}</a></li>
         {% endfor %}
       </ul>
       {% endfor %}
