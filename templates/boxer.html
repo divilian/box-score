@@ -119,9 +119,9 @@
         <td rowspan="2">{{ row.method or '—' }}{% if row.method|upper in ('KO', 'TKO', 'RTD') and row.stoppage_round %} ({{ row.stoppage_round }}){% endif %}</td>
         <td rowspan="2">{{ row.scheduled_rounds if row.scheduled_rounds is not none else '—' }}</td>
         <td rowspan="2" class="odds{% if row.odds.startswith('Favored') %} favored{% elif row.odds.startswith('Underdog') %} underdog{% endif %}">{{ row.odds }}</td>
-        <td rowspan="2" class="video">{% if row.video_id %}
-          <a href="https://www.youtube.com/watch?v={{ row.video_id }}" target="_blank" rel="noopener noreferrer">
-            <img src="https://i.ytimg.com/vi/{{ row.video_id }}/mqdefault.jpg" width="72" height="41" loading="lazy" alt="Watch {{ boxer.name }} vs. {{ opponents[row.opponent].name if row.opponent in opponents else row.opponent }} on YouTube (opens in a new tab)">
+        <td rowspan="2" class="video">{% if row.video %}
+          <a href="https://www.youtube.com/watch?v={{ row.video.youtube_id }}{% if row.video.start_seconds %}&amp;t={{ row.video.start_seconds }}s{% endif %}" target="_blank" rel="noopener noreferrer">
+            <img src="https://i.ytimg.com/vi/{{ row.video.youtube_id }}/mqdefault.jpg" width="72" height="41" loading="lazy" alt="Watch {{ boxer.name }} vs. {{ opponents[row.opponent].name if row.opponent in opponents else row.opponent }} on YouTube (opens in a new tab)">
           </a>
         {% endif %}</td>
       </tr>

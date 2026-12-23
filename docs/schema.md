@@ -238,6 +238,7 @@ in an unusual technical decision.
 | `youtube_id` | String | Yes | Video identifier, not the full URL. |
 | `type` | String | No | `full_fight`, `highlights`, or `other`. |
 | `duration_seconds` | Integer | No | Runtime, if verified or retrieved. |
+| `start_seconds` | Integer | No | Playback offset when the bout appears within a longer upload. |
 | `verified` | Boolean | No | Whether a reviewer confirmed the video's actual contents. |
 | `last_checked_at` | Date | No | When availability/content was last checked. |
 

@@ -66,6 +66,32 @@ def test_profile_marks_estimated_ages(monkeypatch, featured_birth, opponent_birt
     assert notes == (["* Birth date disputed."] if any(marker for _, marker in expected_ages) else [])
 
 
+@pytest.mark.parametrize(("video_fields", "suffix"), [
+    ({}, ""),
+    ({"start_seconds": 152}, "&amp;t=152s"),
+])
+def test_profile_links_to_the_video_excerpt(monkeypatch, video_fields, suffix):
+    monkeypatch.setenv("BOXSCORE_DB", "boxing_test")
+    boxer = {"name": "Example Boxer", "slug": "example"}
+    opponent = {"name": "Other Boxer", "slug": "other"}
+    fight = {
+        "date": datetime(1967, 3, 9),
+        "participants": [{"boxer_slug": "example"}, {"boxer_slug": "other"}],
+        "result": {"outcome": "win", "winner_slug": "example"},
+        "videos": [{"youtube_id": "hjQUhaxJOLg", "verified": True, **video_fields}],
+    }
+    with patch("app.MongoClient") as factory:
+        db = factory.return_value["boxing_test"]
+        db.boxers.find_one.return_value = boxer
+        db.boxers.find.return_value = [opponent]
+        db.fights.find.return_value.sort.return_value = [fight]
+        page = create_app().test_client().get("/boxers/example")
+
+    assert page.status_code == 200
+    assert f'href="https://www.youtube.com/watch?v=hjQUhaxJOLg{suffix}"' in page.text
+    assert "https://i.ytimg.com/vi/hjQUhaxJOLg/" in page.text
+
+
 def test_profile_fills_missing_featured_records_from_complete_history(monkeypatch):
     monkeypatch.setenv("BOXSCORE_DB", "boxing_test")
     boxer = {"name": "Example Boxer", "slug": "example", "fight_history_complete": True}

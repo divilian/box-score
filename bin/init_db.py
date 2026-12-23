@@ -117,6 +117,7 @@ FIGHT_SCHEMA = object_schema({
         "type": {"bsonType": "string",
                  "enum": ["full_fight", "highlights", "other"]},
         "duration_seconds": COUNT,
+        "start_seconds": COUNT,
         "verified": BOOLEAN,
         "last_checked_at": DATE,
     }, required=("youtube_id",))),
