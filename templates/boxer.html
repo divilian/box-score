@@ -79,6 +79,14 @@
   {% if career_record %}
   <p class="career-summary">{{ career_record }}</p>
   {% endif %}
+  {% if can_populate %}
+  <form method="post" action="{{ url_for('boxer_population', slug=boxer.slug) }}">
+    <input type="hidden" name="token" value="{{ session.population_token }}">
+    <button type="submit" aria-label="Populate {{ boxer.name }}">Populate</button>
+  </form>
+  {% elif population_status in ('queued', 'running', 'failed') %}
+  <p><a href="{{ url_for('boxer_population', slug=boxer.slug) }}">{{ {'queued': 'Population queued', 'running': 'Population in progress', 'failed': 'Population status'}[population_status] }}</a></p>
+  {% endif %}
   <dl>
     <dt>Born</dt><dd>{% if boxer.birth_date %}{{ boxer.birth_date.date() }}{% elif boxer.birth_year %}c. {{ boxer.birth_year }}{% else %}—{% endif %}{% if birth_estimated %}{{ age_marker() }}{% endif %}</dd>
     {% for field, label in [('birth_place', 'Birthplace'), ('nationality', 'Nationality'), ('stance', 'Stance'), ('height_inches', 'Height'), ('reach_inches', 'Reach')] %}

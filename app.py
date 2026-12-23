@@ -3,14 +3,15 @@ import re
 from collections import defaultdict
 from hashlib import sha256
 from pathlib import Path
-from secrets import token_hex
+from secrets import compare_digest, token_hex
 
 from dotenv import dotenv_values
-from flask import Flask, abort, redirect, render_template, request, session, url_for
+from flask import Flask, abort, flash, redirect, render_template, request, session, url_for
 from pymongo import MongoClient
 from pymongo.errors import ServerSelectionTimeoutError
 
 from mongo_service import DEFAULT_URI, start_local_mongod
+from population import PopulationQueue
 
 
 WEIGHT_CLASS_LIMITS = {
@@ -195,6 +196,17 @@ def championship_reign_classes(fights, reigns):
     return classes, labels
 
 
+def reported_bout_total(profile):
+    record = profile.get("reported_career_record") or {}
+    return sum(record.get(field, 0) for field in ("wins", "losses", "draws", "no_contests"))
+
+
+def substantial_history(profile, bout_count, reported_total):
+    return profile.get("fight_history_complete", False) or (
+        bool(reported_total) and bout_count * 10 >= reported_total * 9
+    )
+
+
 def create_app():
     app = Flask(__name__)
     app.config["SECRET_KEY"] = (
@@ -206,7 +218,10 @@ def create_app():
     uri = os.getenv("MONGO_URI", DEFAULT_URI)
     client = MongoClient(uri,
                          connect=False, serverSelectionTimeoutMS=5000)
-    db = client[os.getenv("BOXSCORE_DB", "boxing")]
+    database = os.getenv("BOXSCORE_DB", "boxing")
+    db = client[database]
+    queue_path = os.getenv("BOXSCORE_POPULATION_QUEUE")
+    population = PopulationQueue(queue_path, uri, database) if queue_path else None
 
     def read_database(query):
         try:
@@ -235,9 +250,8 @@ def create_app():
                 bout_classes[participant["boxer_slug"]].add(fight["weight_class"])
         reported_totals = {}
         for profile in profiles:
-            record = profile.get("reported_career_record")
-            if record and not profile.get("fight_history_complete"):
-                total = sum(record.get(field, 0) for field in ("wins", "losses", "draws", "no_contests"))
+            if not profile.get("fight_history_complete"):
+                total = reported_bout_total(profile)
                 if total:
                     reported_totals[profile["slug"]] = total
         bout_counts = {}
@@ -255,9 +269,8 @@ def create_app():
         groups = {}
         for profile in sorted(profiles, key=surname_order):
             slug = profile["slug"]
-            reported_total = reported_totals.get(slug)
-            profile["substantial_history"] = profile.get("fight_history_complete", False) or (
-                reported_total is not None and bout_counts.get(slug, 0) * 10 >= reported_total * 9
+            profile["substantial_history"] = substantial_history(
+                profile, bout_counts.get(slug, 0), reported_totals.get(slug)
             )
             recorded = bout_classes[slug].union(profile.get("weight_classes", []))
             classes = normalize_weight_classes(recorded)
@@ -267,6 +280,40 @@ def create_app():
         return render_template("index.html", groups=sorted(
             groups.items(), key=lambda group: weight_class_order(group[0])
         ))
+
+    @app.route("/boxers/<slug>/population", methods=["GET", "POST"])
+    def boxer_population(slug):
+        if population is None:
+            abort(404)
+        job = population.get(slug)
+        if request.method == "POST":
+            token = session.get("population_token")
+            submitted = request.form.get("token", "")
+            if not token or not submitted.isascii() or not compare_digest(token, submitted):
+                abort(403)
+            if job is None:
+                profile = read_database(lambda: db.boxers.find_one({"slug": slug}))
+                if profile is None:
+                    abort(404)
+                total = reported_bout_total(profile)
+                count = 0
+                if total and not profile.get("fight_history_complete"):
+                    count = read_database(lambda: db.fights.count_documents({"participants.boxer_slug": slug}))
+                if substantial_history(profile, count, total):
+                    abort(409, description="This fighter already has substantial fight history.")
+                if population.enqueue(slug, profile["name"]):
+                    flash(slug, "population_queued")
+            elif job["status"] == "failed":
+                if population.enqueue(slug, job["name"]):
+                    flash(slug, "population_queued")
+            return redirect(url_for("boxer_population", slug=slug), code=303)
+        if job is None:
+            abort(404)
+        if "population_token" not in session:
+            session["population_token"] = token_hex(32)
+        response = app.make_response(render_template("population.html", job=job))
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
     @app.route("/preferences", methods=["GET", "POST"])
     def preferences():
@@ -346,6 +393,17 @@ def create_app():
                 if field != "no_contests" or count:
                     record_parts.append(f"{count} {singular if count == 1 else plural}")
 
+        population_status = None
+        can_populate = False
+        if population is not None:
+            job = population.get(slug)
+            if job is not None:
+                population_status = job["status"]
+            elif not substantial_history(boxer, len(fights), career_total):
+                can_populate = True
+                if "population_token" not in session:
+                    session["population_token"] = token_hex(32)
+
         # A stable hash keeps the tint consistent across visits and app restarts.
         digest = sha256(slug.encode("utf-8")).digest()
         background_hue = int.from_bytes(digest[:4], "big") * 360 / 2**32
@@ -354,6 +412,7 @@ def create_app():
                                weight_classes=weight_classes,
                                background_hue=background_hue, dark_page=dark_page,
                                rows=rows, opponents=opponents,
-                               career_record=", ".join(record_parts), career_total=career_total)
+                               career_record=", ".join(record_parts), career_total=career_total,
+                               can_populate=can_populate, population_status=population_status)
 
     return app

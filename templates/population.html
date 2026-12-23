@@ -1,0 +1,31 @@
+{% extends "index.html" %}
+
+{% block title %}Population status · {{ job.name }} · Box Score{% endblock %}
+{% block brand %}<a href="{{ url_for('index') }}">Box Score</a>{% endblock %}
+{% block refresh %}
+  {% if job.status in ('queued', 'running') %}
+  <meta http-equiv="refresh" content="10">
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+  <h1>{{ job.name }}</h1>
+  {% set just_queued = job.slug in get_flashed_messages(category_filter=['population_queued']) %}
+  {% if just_queued and job.status != 'queued' %}
+  <p>Population queued</p>
+  {% endif %}
+  {% if job.status == 'queued' %}
+  <p>Population queued</p>
+  {% elif job.status == 'running' %}
+  <p>Population in progress</p>
+  {% elif job.status == 'finished' %}
+  <p>Population finished</p>
+  {% else %}
+  <p>Population didn’t finish.</p>
+  <form method="post" action="{{ url_for('boxer_population', slug=job.slug) }}">
+    <input type="hidden" name="token" value="{{ session.population_token }}">
+    <button type="submit">Retry population</button>
+  </form>
+  {% endif %}
+  <p><a href="{{ url_for('boxer_page', slug=job.slug) }}">View fighter profile</a></p>
+{% endblock %}
