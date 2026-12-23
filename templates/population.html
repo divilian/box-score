@@ -1,6 +1,6 @@
 {% extends "index.html" %}
 
-{% block title %}Population status · {{ job.name }} · Box Score{% endblock %}
+{% block title %}Research activity · {{ job.name }} · Box Score{% endblock %}
 {% block brand %}<a href="{{ url_for('index') }}">Box Score</a>{% endblock %}
 {% block refresh %}
   {% if job.status in ('queued', 'running') %}
@@ -12,23 +12,23 @@
   <h1>{{ job.name }}</h1>
   {% set just_queued = job.slug in get_flashed_messages(category_filter=['population_queued']) %}
   {% if just_queued and job.status != 'queued' %}
-  <p>Population queued</p>
+  <p>Research queued</p>
   {% endif %}
   {% if job.status == 'queued' %}
-  <p>Population queued</p>
+  <p>Research queued</p>
   {% elif job.status == 'running' %}
-  <p>Population in progress</p>
+  <p>Research in progress</p>
   {% elif job.status == 'finished' %}
-  <p>Population finished</p>
+  <p>Research finished</p>
   {% else %}
   {% if job.status == 'partial' %}
-  <p>Population is partially complete. Some research still needs verification. Any saved updates are available on the fighter’s profile.</p>
+  <p>Research is partially complete. Some findings still need verification. Any saved updates are available on the fighter’s profile.</p>
   {% else %}
-  <p>Population didn’t finish.</p>
+  <p>Research didn’t finish.</p>
   {% endif %}
   <form method="post" action="{{ url_for('boxer_population', slug=job.slug) }}">
     <input type="hidden" name="token" value="{{ session.population_token }}">
-    <button type="submit">{{ 'Continue population' if job.status == 'partial' else 'Retry population' }}</button>
+    <button type="submit">{{ 'Continue research' if job.status == 'partial' else 'Retry research' }}</button>
   </form>
   {% endif %}
   <p><a href="{{ url_for('boxer_page', slug=job.slug) }}">View fighter profile</a></p>

@@ -281,6 +281,7 @@ def create_app():
         ))
 
     @app.route("/boxers/<slug>/population", methods=["GET", "POST"])
+    @app.route("/boxers/<slug>/research-activity", methods=["GET", "POST"])
     def boxer_population(slug):
         if population is None:
             abort(404)
