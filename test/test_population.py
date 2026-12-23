@@ -47,6 +47,14 @@ def test_population_request_and_status(monkeypatch, tmp_path):
         assert "Retry population" in client.get(url).text
         client.post(url, data=form)
         assert queue.claim()["slug"] == "example"
+        queue.finish("example", "partial")
+        partial = client.get(url)
+        assert "Some research still needs verification" in partial.text
+        assert "Continue population" in partial.text
+        assert 'http-equiv="refresh"' not in partial.text
+        assert "Population partially complete" in client.get("/boxers/example").text
+        client.post(url, data=form)
+        assert queue.claim()["slug"] == "example"
         queue.finish("example", "finished")
         finished = client.get(url)
         assert "Population finished" in finished.text

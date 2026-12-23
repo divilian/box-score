@@ -44,7 +44,7 @@ class PopulationQueue:
             return db.execute("""
                 INSERT INTO population_jobs (slug, name, status) VALUES (?, ?, 'queued')
                 ON CONFLICT (slug) DO UPDATE SET status = 'queued', name = excluded.name
-                WHERE population_jobs.status = 'failed'
+                WHERE population_jobs.status IN ('partial', 'failed')
             """, (slug, name)).rowcount == 1
 
     def get(self, slug):
@@ -130,8 +130,7 @@ def main():
                 logging.info("Populating %s", slug)
                 status = "failed"
                 try:
-                    if run_population(slug, db, uri, root, codex):
-                        status = "finished"
+                    status = "finished" if run_population(slug, db, uri, root, codex) else "partial"
                 except (PyMongoError, OSError, subprocess.SubprocessError, ValueError):
                     logging.exception("Population failed for %s", slug)
                 finally:

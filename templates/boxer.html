@@ -84,8 +84,8 @@
     <input type="hidden" name="token" value="{{ session.population_token }}">
     <button type="submit" aria-label="Populate {{ boxer.name }}">Populate</button>
   </form>
-  {% elif population_status in ('queued', 'running', 'failed') %}
-  <p><a href="{{ url_for('boxer_population', slug=boxer.slug) }}">{{ {'queued': 'Population queued', 'running': 'Population in progress', 'failed': 'Population status'}[population_status] }}</a></p>
+  {% elif population_status in ('queued', 'running', 'partial', 'failed') %}
+  <p><a href="{{ url_for('boxer_population', slug=boxer.slug) }}">{{ {'queued': 'Population queued', 'running': 'Population in progress', 'partial': 'Population partially complete', 'failed': 'Population status'}[population_status] }}</a></p>
   {% endif %}
   <dl>
     <dt>Born</dt><dd>{% if boxer.birth_date %}{{ boxer.birth_date.date() }}{% elif boxer.birth_year %}c. {{ boxer.birth_year }}{% else %}—{% endif %}{% if birth_estimated %}{{ age_marker() }}{% endif %}</dd>

@@ -302,7 +302,7 @@ def create_app():
                     abort(409, description="This fighter already has substantial fight history.")
                 if population.enqueue(slug, profile["name"]):
                     flash(slug, "population_queued")
-            elif job["status"] == "failed":
+            elif job["status"] in ("partial", "failed"):
                 if population.enqueue(slug, job["name"]):
                     flash(slug, "population_queued")
             return redirect(url_for("boxer_population", slug=slug), code=303)
