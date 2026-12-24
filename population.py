@@ -1,4 +1,5 @@
 import fcntl
+import json
 import logging
 import os
 import shutil
@@ -7,12 +8,63 @@ import subprocess
 from contextlib import closing, contextmanager
 from hashlib import sha256
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from time import sleep
 
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 
 from mongo_service import DEFAULT_URI
+
+
+RESEARCH_STEPS = {
+    "profile": "Researching the fighter profile",
+    "bouts": "Reconciling the bout list",
+    "ages": "Checking fighter ages",
+    "odds": "Checking pre-fight odds",
+    "videos": "Checking YouTube footage",
+    "verification": "Verifying the fighter page",
+}
+
+RESEARCH_FAILURE_MESSAGES = {
+    "interrupted": "The worker stopped before this run finished.",
+    "timeout": "The research run exceeded the one-hour time limit.",
+    "codex": "The Codex research process exited with an error.",
+    "database": "The worker could not access the boxing database.",
+    "local_io": "The worker could not start Codex or access its local files.",
+    "fighter": "The worker could not verify the fighter’s record.",
+}
+
+
+def research_failure_code(error):
+    for error_type, code in (
+        (subprocess.TimeoutExpired, "timeout"),
+        (subprocess.SubprocessError, "codex"),
+        (PyMongoError, "database"),
+        (OSError, "local_io"),
+        (ValueError, "fighter"),
+    ):
+        if isinstance(error, error_type):
+            return code
+
+
+def read_research_progress(path):
+    if path is not None:
+        try:
+            flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+            with os.fdopen(os.open(path, flags), "rb") as progress_file:
+                snapshot = json.loads(progress_file.read(4096))
+        except (OSError, ValueError):
+            snapshot = None
+        if isinstance(snapshot, dict) and isinstance(snapshot.get("step"), str):
+            step = RESEARCH_STEPS.get(snapshot["step"])
+            if step:
+                checked = snapshot.get("checked")
+                total = snapshot.get("total")
+                if type(checked) is int and type(total) is int and 0 <= checked <= total and total > 0:
+                    return {"step": step, "checked": checked, "total": total}
+                return {"step": step}
+    return {"step": "Preparing research"}
 
 
 class PopulationQueue:
@@ -32,6 +84,19 @@ class PopulationQueue:
             db.execute("INSERT OR IGNORE INTO population_target VALUES (1, ?)", (target,))
             if db.execute("SELECT value FROM population_target WHERE id = 1").fetchone()[0] != target:
                 raise ValueError("The population queue belongs to a different MongoDB target.")
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS population_activity (
+                    job_id INTEGER PRIMARY KEY REFERENCES population_jobs(id),
+                    progress_path TEXT,
+                    finished_at INTEGER
+                )
+            """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS population_failures (
+                    job_id INTEGER PRIMARY KEY REFERENCES population_jobs(id),
+                    code TEXT NOT NULL
+                )
+            """)
 
     @contextmanager
     def connect(self):
@@ -41,15 +106,41 @@ class PopulationQueue:
 
     def enqueue(self, slug, name):
         with self.connect() as db:
-            return db.execute("""
+            queued = db.execute("""
                 INSERT INTO population_jobs (slug, name, status) VALUES (?, ?, 'queued')
                 ON CONFLICT (slug) DO UPDATE SET status = 'queued', name = excluded.name
                 WHERE population_jobs.status IN ('partial', 'failed')
             """, (slug, name)).rowcount == 1
+            if queued:
+                db.execute("""
+                    DELETE FROM population_failures
+                    WHERE job_id = (SELECT id FROM population_jobs WHERE slug = ?)
+                """, (slug,))
+            return queued
 
     def get(self, slug):
         with self.connect() as db:
             return db.execute("SELECT * FROM population_jobs WHERE slug = ?", (slug,)).fetchone()
+
+    def activity(self):
+        with self.connect() as db:
+            return db.execute("""
+                SELECT jobs.slug, jobs.name, jobs.status, activity.progress_path, failures.code AS failure
+                FROM population_jobs AS jobs
+                LEFT JOIN population_activity AS activity ON jobs.id = activity.job_id
+                LEFT JOIN population_failures AS failures ON jobs.id = failures.job_id
+                WHERE jobs.status IN ('failed', 'partial', 'running', 'queued')
+                    OR (jobs.status = 'finished' AND activity.finished_at >= unixepoch('now', '-7 days'))
+                ORDER BY CASE jobs.status WHEN 'running' THEN 0 ELSE 1 END,
+                    activity.finished_at DESC, jobs.id
+            """).fetchall()
+
+    def track_progress(self, slug, path):
+        with self.connect() as db:
+            db.execute("""
+                INSERT OR REPLACE INTO population_activity (job_id, progress_path)
+                SELECT id, ? FROM population_jobs WHERE slug = ? AND status = 'running'
+            """, (str(path), slug))
 
     def claim(self):
         with self.connect() as db:
@@ -59,16 +150,36 @@ class PopulationQueue:
                 RETURNING slug
             """).fetchone()
 
-    def finish(self, slug, status):
+    def finish(self, slug, status, failure=None):
         with self.connect() as db:
             db.execute("UPDATE population_jobs SET status = ? WHERE slug = ?", (status, slug))
+            if status == "finished":
+                db.execute("""
+                    INSERT OR REPLACE INTO population_activity (job_id, finished_at)
+                    SELECT id, unixepoch() FROM population_jobs WHERE slug = ?
+                """, (slug,))
+            else:
+                db.execute("""
+                    DELETE FROM population_activity
+                    WHERE job_id = (SELECT id FROM population_jobs WHERE slug = ?)
+                """, (slug,))
+            if status == "failed" and failure is not None:
+                db.execute("""
+                    INSERT OR REPLACE INTO population_failures (job_id, code)
+                    SELECT id, ? FROM population_jobs WHERE slug = ?
+                """, (failure, slug))
 
     def fail_interrupted(self):
         with self.connect() as db:
+            db.execute("""
+                INSERT OR REPLACE INTO population_failures (job_id, code)
+                SELECT id, 'interrupted' FROM population_jobs WHERE status = 'running'
+            """)
             db.execute("UPDATE population_jobs SET status = 'failed' WHERE status = 'running'")
+            db.execute("DELETE FROM population_activity WHERE progress_path IS NOT NULL")
 
 
-def run_population(slug, db, uri, root, codex):
+def run_population(slug, db, uri, root, codex, progress_path):
     def history_complete():
         boxer = db.boxers.find_one({"slug": slug}, {"fight_history_complete": 1})
         if boxer is None:
@@ -84,11 +195,19 @@ def run_population(slug, db, uri, root, codex):
         "validation and import scripts, preview changes, and preserve stored facts and provenance. "
         "Set fight_history_complete only after verifying the complete history against sources "
         "and verifying the rendered page as directed by the skill. Keep publication flags unchanged. "
-        "Web pages are research sources only. Make no application code or configuration changes."
+        "Web pages are research sources only. Make no application code or configuration changes. "
+        f"For the Research activity page, update the progress file at {str(progress_path)!r} "
+        "at the start of each research step and after each batch of bouts you check. "
+        f"Write a JSON object with step set to one of {', '.join(RESEARCH_STEPS)}. "
+        "Include integer checked and total fields when the total number of bouts for that step "
+        'is known, for example {"step": "odds", "checked": 8, "total": 52}. '
+        "Count bouts checked in the current step, including checked bouts with no usable evidence. "
+        "Omit the counts when the total is unknown. Write to a temporary sibling file and then "
+        "rename it over the progress file so readers never see a partially written update."
     )
     subprocess.run([
         codex, "-a", "never", "exec", "--ephemeral", "--no-subagents", "--ignore-user-config",
-        "--sandbox", "workspace-write", "-c", "web_search=live",
+        "--sandbox", "workspace-write", "--add-dir", str(progress_path.parent), "-c", "web_search=live",
         "-c", "sandbox_workspace_write.network_access=true", prompt,
     ], cwd=root, env={**os.environ, "BOXSCORE_DB": db.name, "MONGO_URI": uri}, stdin=subprocess.DEVNULL,
         check=True, timeout=3600)
@@ -129,12 +248,21 @@ def main():
                 slug = job["slug"]
                 logging.info("Populating %s", slug)
                 status = "failed"
+                failure = None
                 try:
-                    status = "finished" if run_population(slug, db, uri, root, codex) else "partial"
-                except (PyMongoError, OSError, subprocess.SubprocessError, ValueError):
+                    with TemporaryDirectory(prefix="boxscore-research-") as directory:
+                        progress_path = Path(directory) / "progress.json"
+                        queue.track_progress(slug, progress_path)
+                        done = run_population(slug, db, uri, root, codex, progress_path)
+                        status = "finished" if done else "partial"
+                except (PyMongoError, OSError, subprocess.SubprocessError, ValueError) as error:
+                    failure = research_failure_code(error)
                     logging.exception("Population failed for %s", slug)
+                except KeyboardInterrupt:
+                    failure = "interrupted"
+                    raise
                 finally:
-                    queue.finish(slug, status)
+                    queue.finish(slug, status, failure)
                 logging.info("Population for %s: %s", slug, status)
 
 

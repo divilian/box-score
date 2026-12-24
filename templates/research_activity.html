@@ -1,0 +1,53 @@
+{% extends "index.html" %}
+
+{% block title %}Research activity · Box Score{% endblock %}
+{% block brand %}<a href="{{ url_for('index') }}">Box Score</a>{% endblock %}
+{% block refresh %}<meta http-equiv="refresh" content="10">{% endblock %}
+{% block page_styles %}
+<style>
+  .research-section + .research-section { border-top: 1px solid #c9c3b8; margin-top: 1.5rem; }
+  .research-section ul { list-style: none; padding: 0; }
+  .research-section li { margin-bottom: .75rem; }
+  .research-section p { margin: .25rem 0; }
+  .research-section progress { display: block; width: min(100%, 24rem); accent-color: #882d27; }
+</style>
+{% endblock %}
+
+{% block content %}
+  <h1>Research activity</h1>
+  {% for heading, jobs, empty in [
+    ('Needs attention', stopped, 'No stopped jobs.'),
+    ('In progress', active, 'No running or queued jobs.'),
+    ('Recently finished', finished, 'No jobs finished in the last seven days.')
+  ] %}
+  <section class="research-section">
+    <h2>{{ heading }}</h2>
+    {% if jobs %}
+    <ul>
+      {% for job in jobs %}
+      <li>
+        {% if job.status == 'finished' %}
+        <a href="{{ url_for('boxer_page', slug=job.slug) }}">{{ job.name }}</a>
+        {% else %}
+        <a href="{{ url_for('boxer_population', slug=job.slug) }}">{{ job.name }}</a>
+        {% endif %}
+        {% if job.status == 'failed' %}
+        <span>· Failed, retry available</span>
+        <p>{{ job.failure_message }}</p>
+        {% elif job.status == 'partial' %}
+        <span>· Partially complete, continue research</span>
+        {% elif job.status == 'queued' %}
+        <span>· Queued</span>
+        {% elif job.status == 'running' %}
+        <p>{{ job.progress.step }}{% if job.progress.total is defined %} · {{ job.progress.checked }} of {{ job.progress.total }} bouts checked{% endif %}</p>
+        <progress aria-label="{{ job.progress.step }} for {{ job.name }}"{% if job.progress.total is defined %} value="{{ job.progress.checked }}" max="{{ job.progress.total }}"{% endif %}></progress>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p>{{ empty }}</p>
+    {% endif %}
+  </section>
+  {% endfor %}
+{% endblock %}

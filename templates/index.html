@@ -21,12 +21,16 @@
       .boxer-columns { grid-template-columns: 1fr; row-gap: 0; }
     }
   </style>
+  {% block page_styles %}{% endblock %}
 </head>
 <body>
 <header>
   <div>
     {% block brand %}Box Score{% endblock %}
     <a class="preferences-link" href="{{ url_for('preferences') }}">Preferences</a>
+    {% if research_enabled %}
+    <a class="preferences-link" href="{{ url_for('research_activity') }}">Research activity</a>
+    {% endif %}
   </div>
   <img src="{{ url_for('static', filename='images/logo.png') }}" alt="" width="1536" height="1024">
 </header>

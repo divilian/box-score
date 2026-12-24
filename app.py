@@ -11,7 +11,7 @@ from pymongo import MongoClient
 from pymongo.errors import ServerSelectionTimeoutError
 
 from mongo_service import DEFAULT_URI, start_local_mongod
-from population import PopulationQueue
+from population import RESEARCH_FAILURE_MESSAGES, PopulationQueue, read_research_progress
 
 
 WEIGHT_CLASS_LIMITS = {
@@ -278,7 +278,32 @@ def create_app():
                     groups.setdefault(weight_class, []).append(profile)
         return render_template("index.html", groups=sorted(
             groups.items(), key=lambda group: weight_class_order(group[0])
+        ), research_enabled=population is not None)
+
+    @app.get("/research-activity")
+    def research_activity():
+        if population is None:
+            abort(404)
+        stopped, active, finished = [], [], []
+        for row in population.activity():
+            job = {field: row[field] for field in ("slug", "name", "status")}
+            if job["status"] in ("failed", "partial"):
+                if job["status"] == "failed":
+                    job["failure_message"] = RESEARCH_FAILURE_MESSAGES.get(
+                        row["failure"], "No error was recorded for this run.",
+                    )
+                stopped.append(job)
+            elif job["status"] == "finished":
+                finished.append(job)
+            else:
+                if job["status"] == "running":
+                    job["progress"] = read_research_progress(row["progress_path"])
+                active.append(job)
+        response = app.make_response(render_template(
+            "research_activity.html", stopped=stopped, active=active, finished=finished,
         ))
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
     @app.route("/boxers/<slug>/population", methods=["GET", "POST"])
     @app.route("/boxers/<slug>/research-activity", methods=["GET", "POST"])
